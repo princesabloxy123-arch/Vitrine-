@@ -16,12 +16,16 @@ function SlideImageBox({
   accentColor,
   domain,
   isDark,
+  isEditing,
+  onUpdateCaption,
 }: {
   imageUrl?: string;
   caption?: string;
   accentColor: string;
   domain: string;
   isDark: boolean;
+  isEditing?: boolean;
+  onUpdateCaption?: (val: string) => void;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -29,48 +33,67 @@ function SlideImageBox({
     setFailed(false);
   }, [imageUrl]);
 
-  if (!imageUrl || failed) {
-    return (
-      <div
-        className={`relative w-full h-full rounded-xl overflow-hidden flex flex-col justify-between p-6 border ${
-          isDark
-            ? 'bg-[#1E1E1C] border-white/10 text-white/70'
-            : 'bg-[#F1F1EE] border-[#E4E4E7] text-[#52525B]'
-        }`}
-      >
-        <div
-          className="absolute -right-12 -bottom-12 w-56 h-56 rounded-full opacity-15 pointer-events-none"
-          style={{ backgroundColor: accentColor }}
-        />
-        <div className="flex items-center gap-2 text-xs font-mono">
-          <Globe className="w-4 h-4 shrink-0" />
-          <span className="truncate">{domain}</span>
-        </div>
-        <div className="space-y-1 relative z-10">
-          <p className="text-xs opacity-70">Visual editorial</p>
-          <p className="text-sm font-medium">{caption || domain}</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="w-full h-full flex flex-col">
-      <div
-        className={`relative flex-1 min-h-0 rounded-xl overflow-hidden border ${
-          isDark ? 'border-white/10 bg-[#1E1E1C]' : 'border-[#E4E4E7] bg-[#F1F1EE]'
-        }`}
-      >
-        <img
-          src={imageUrl}
-          alt={caption || domain}
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className="w-full h-full object-cover"
+    <div className="w-full h-full flex flex-col min-h-0">
+      {!imageUrl || failed ? (
+        <div
+          className={`relative flex-1 min-h-0 rounded-xl overflow-hidden flex flex-col justify-between p-5 border ${
+            isDark
+              ? 'bg-[#1E1E1C] border-white/10 text-white/70'
+              : 'bg-[#F1F1EE] border-[#E4E4E7] text-[#52525B]'
+          }`}
+        >
+          <div
+            className="absolute -right-12 -bottom-12 w-56 h-56 rounded-full opacity-15 pointer-events-none"
+            style={{ backgroundColor: accentColor }}
+          />
+          <div className="flex items-center gap-2 text-xs font-mono">
+            <Globe className="w-4 h-4 shrink-0" />
+            <span className="truncate">{domain}</span>
+          </div>
+          <div className="space-y-1 relative z-10">
+            <p className="text-xs opacity-70">Visual editorial</p>
+            <p className="text-sm font-medium line-clamp-2">{caption || domain}</p>
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`relative flex-1 min-h-0 rounded-xl overflow-hidden border ${
+            isDark ? 'border-white/10 bg-[#1E1E1C]' : 'border-[#E4E4E7] bg-[#F1F1EE]'
+          }`}
+        >
+          <img
+            src={imageUrl}
+            alt={caption || domain}
+            referrerPolicy="no-referrer"
+            onError={() => setFailed(true)}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      )}
+
+      {isEditing && onUpdateCaption ? (
+        <input
+          type="text"
+          value={caption || ''}
+          onChange={(e) => onUpdateCaption(e.target.value)}
+          placeholder="Legenda da foto..."
+          className={`mt-2 w-full rounded-lg px-2.5 py-1 text-xs border focus:outline-none ${
+            isDark
+              ? 'bg-white/10 border-white/20 text-white focus:border-white'
+              : 'bg-white border-[#D4D4D8] text-[#141413] focus:border-[#2563EB]'
+          }`}
         />
-      </div>
-      {caption && !isDark && (
-        <p className="mt-2.5 text-xs text-[#52525B] truncate">{caption}</p>
+      ) : (
+        caption && (
+          <p
+            className={`mt-2 text-xs leading-snug line-clamp-2 ${
+              isDark ? 'text-white/65' : 'text-[#52525B]'
+            }`}
+          >
+            {caption}
+          </p>
+        )
       )}
     </div>
   );
@@ -113,11 +136,15 @@ export default function SlideCanvasPreview({
           <span className="font-mono tabular-nums shrink-0">{pageText}</span>
         </div>
 
-        {/* Slide Body */}
+        {/* Slide Body: Every layout pairs a prominent photo + caption with text describing the photo & platform strengths */}
         <div className="flex-1 min-h-0 py-4 sm:py-6 flex items-stretch">
-          {slide.layout === 'cover' && (
+          {(slide.layout === 'cover' || slide.layout === 'cta') && (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 w-full items-stretch">
-              <div className="md:col-span-7 flex flex-col justify-between min-w-0">
+              <div
+                className={`md:col-span-7 flex flex-col justify-between min-w-0 ${
+                  slide.layout === 'cta' ? 'md:order-2' : 'md:order-1'
+                }`}
+              >
                 <div className="space-y-3">
                   <p className="text-xs font-semibold tracking-wide" style={{ color: accent }}>
                     {slide.kicker}
@@ -146,7 +173,7 @@ export default function SlideCanvasPreview({
                       className="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-1.5 text-sm text-white/90 focus:outline-none focus:border-white"
                     />
                   ) : (
-                    <p className="text-sm sm:text-base text-white/80 leading-relaxed">
+                    <p className="text-sm sm:text-base text-white/85 leading-relaxed">
                       {slide.subtitle}
                     </p>
                   )}
@@ -154,34 +181,51 @@ export default function SlideCanvasPreview({
                     <textarea
                       value={slide.body}
                       onChange={(e) => onUpdateSlide({ body: e.target.value })}
-                      rows={2}
+                      rows={3}
                       className="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-1.5 text-xs text-white/80 focus:outline-none focus:border-white"
                     />
                   ) : (
-                    <p className="text-xs sm:text-sm text-white/60 leading-relaxed hidden sm:block">
+                    <p className="text-xs sm:text-sm text-white/65 leading-relaxed hidden sm:block line-clamp-4">
                       {slide.body}
                     </p>
                   )}
                 </div>
-                <ul className="space-y-1.5 pt-3 hidden sm:block">
-                  {slide.bullets.slice(0, 3).map((b, i) => (
-                    <li key={i} className="flex items-start gap-2.5 text-xs text-white/80">
-                      <span
-                        className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0"
-                        style={{ backgroundColor: accent }}
-                      />
-                      <span className="line-clamp-1">{b}</span>
-                    </li>
-                  ))}
-                </ul>
+
+                {slide.layout === 'cta' ? (
+                  <div className="pt-3 hidden sm:block">
+                    <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-lg bg-white/10 border border-white/15 text-xs font-mono text-white max-w-full">
+                      <Globe className="w-3.5 h-3.5 shrink-0 text-white/70" />
+                      <span className="truncate">{album.sourceUrl}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <ul className="space-y-1.5 pt-3 hidden sm:block">
+                    {slide.bullets.slice(0, 3).map((b, i) => (
+                      <li key={i} className="flex items-start gap-2.5 text-xs text-white/80">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0"
+                          style={{ backgroundColor: accent }}
+                        />
+                        <span className="line-clamp-1">{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              <div className="md:col-span-5 hidden md:block min-h-0">
+
+              <div
+                className={`md:col-span-5 hidden md:block min-h-0 ${
+                  slide.layout === 'cta' ? 'md:order-1' : 'md:order-2'
+                }`}
+              >
                 <SlideImageBox
                   imageUrl={slide.imageUrl}
                   caption={slide.imageCaption}
                   accentColor={accent}
                   domain={album.domain}
                   isDark={true}
+                  isEditing={isEditing}
+                  onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
                 />
               </div>
             </div>
@@ -262,167 +306,173 @@ export default function SlideCanvasPreview({
                   accentColor={accent}
                   domain={album.domain}
                   isDark={false}
+                  isEditing={isEditing}
+                  onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
                 />
               </div>
             </div>
           )}
 
           {slide.layout === 'highlights' && (
-            <div className="flex flex-col justify-between w-full gap-4">
-              <div className="space-y-1.5 max-w-3xl">
-                <p className="text-xs font-semibold" style={{ color: accent }}>
-                  {slide.kicker}
-                </p>
-                {isEditing ? (
-                  <input
-                    type="text"
-                    value={slide.title}
-                    onChange={(e) => onUpdateSlide({ title: e.target.value })}
-                    className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1.5 text-xl lg:text-2xl font-semibold text-[#141413] focus:outline-none focus:border-[#2563EB]"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  />
-                ) : (
-                  <h3
-                    className="text-xl sm:text-2xl lg:text-3xl font-semibold leading-tight text-[#141413]"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  >
-                    {slide.title}
-                  </h3>
-                )}
-                <p className="text-xs sm:text-sm text-[#52525B] line-clamp-1">{slide.subtitle}</p>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 w-full items-stretch">
+              <div className="md:col-span-5 hidden md:block min-h-0">
+                <SlideImageBox
+                  imageUrl={slide.imageUrl}
+                  caption={slide.imageCaption}
+                  accentColor={accent}
+                  domain={album.domain}
+                  isDark={false}
+                  isEditing={isEditing}
+                  onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
+                />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:gap-4 flex-1 min-h-0">
-                {(slide.highlights && slide.highlights.length > 0
-                  ? slide.highlights.slice(0, 4)
-                  : slide.bullets.slice(0, 4).map((b, i) => ({
-                      title: `Diferencial ${i + 1}`,
-                      description: b,
-                    }))
-                ).map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-white border border-[#E4E4E7] rounded-xl p-4 lg:p-5 flex flex-col justify-center"
-                  >
-                    <span
-                      className="text-xs font-mono tabular-nums mb-1"
-                      style={{ color: accent }}
+              <div className="md:col-span-7 flex flex-col justify-between gap-3 min-w-0">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold" style={{ color: accent }}>
+                    {slide.kicker}
+                  </p>
+                  {isEditing ? (
+                    <input
+                      type="text"
+                      value={slide.title}
+                      onChange={(e) => onUpdateSlide({ title: e.target.value })}
+                      className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1.5 text-xl lg:text-2xl font-semibold text-[#141413] focus:outline-none focus:border-[#2563EB]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    />
+                  ) : (
+                    <h3
+                      className="text-xl sm:text-2xl lg:text-[28px] font-semibold leading-tight text-[#141413]"
+                      style={{ fontFamily: 'var(--font-display)' }}
                     >
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <h4 className="text-sm lg:text-base font-semibold text-[#141413] line-clamp-1">
-                      {item.title}
-                    </h4>
-                    <p className="text-xs text-[#52525B] mt-1 leading-relaxed line-clamp-2">
-                      {item.description}
+                      {slide.title}
+                    </h3>
+                  )}
+                  {isEditing ? (
+                    <textarea
+                      value={slide.body}
+                      onChange={(e) => onUpdateSlide({ body: e.target.value })}
+                      rows={2}
+                      className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1 text-xs text-[#52525B] focus:outline-none focus:border-[#2563EB]"
+                    />
+                  ) : (
+                    <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed line-clamp-2">
+                      {slide.body || slide.subtitle}
                     </p>
-                  </div>
-                ))}
+                  )}
+                </div>
+
+                <div className="space-y-2.5 flex-1 flex flex-col justify-end">
+                  {(slide.highlights && slide.highlights.length > 0
+                    ? slide.highlights.slice(0, 3)
+                    : slide.bullets.slice(0, 3).map((b, i) => ({
+                        title: `Diferencial ${i + 1}`,
+                        description: b,
+                      }))
+                  ).map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-white border border-[#E4E4E7] rounded-xl px-4 py-3 flex items-start gap-3"
+                    >
+                      <span
+                        className="text-xs font-mono tabular-nums mt-0.5 shrink-0"
+                        style={{ color: accent }}
+                      >
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0">
+                        <h4 className="text-xs lg:text-sm font-semibold text-[#141413] line-clamp-1">
+                          {item.title}
+                        </h4>
+                        <p className="text-xs text-[#52525B] mt-0.5 leading-snug line-clamp-2">
+                          {item.description}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
 
           {slide.layout === 'metrics' && (
-            <div className="flex flex-col justify-between w-full gap-4">
-              <div className="space-y-1.5 max-w-3xl">
-                <p className="text-xs font-semibold" style={{ color: accent }}>
-                  {slide.kicker}
-                </p>
-                {isEditing ? (
-                  <input
-                    type="text"
-                    value={slide.title}
-                    onChange={(e) => onUpdateSlide({ title: e.target.value })}
-                    className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1.5 text-xl lg:text-2xl font-semibold text-[#141413] focus:outline-none focus:border-[#2563EB]"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  />
-                ) : (
-                  <h3
-                    className="text-xl sm:text-2xl lg:text-3xl font-semibold leading-tight text-[#141413]"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  >
-                    {slide.title}
-                  </h3>
-                )}
-                <p className="text-xs sm:text-sm text-[#52525B] line-clamp-2">
-                  {slide.body || slide.subtitle}
-                </p>
-              </div>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 flex-1 min-h-0">
-                {(slide.metrics && slide.metrics.length > 0
-                  ? slide.metrics.slice(0, 4)
-                  : slide.bullets.slice(0, 4).map((b, i) => ({
-                      value: `0${i + 1}`,
-                      label: 'Item',
-                      detail: b,
-                    }))
-                ).map((m, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-white border border-[#E4E4E7] rounded-xl p-4 lg:p-5 flex flex-col justify-between"
-                  >
-                    <div>
-                      <p
-                        className="text-xl lg:text-3xl font-semibold tabular-nums leading-none"
-                        style={{ fontFamily: 'var(--font-display)', color: accent }}
-                      >
-                        {m.value}
-                      </p>
-                      <h4 className="text-xs lg:text-sm font-semibold text-[#141413] mt-3 line-clamp-2">
-                        {m.label}
-                      </h4>
-                    </div>
-                    <p className="text-xs text-[#52525B] mt-2 leading-relaxed line-clamp-3">
-                      {m.detail}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 w-full items-stretch">
+              <div className="md:col-span-7 flex flex-col justify-between gap-3 min-w-0">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold" style={{ color: accent }}>
+                    {slide.kicker}
+                  </p>
+                  {isEditing ? (
+                    <input
+                      type="text"
+                      value={slide.title}
+                      onChange={(e) => onUpdateSlide({ title: e.target.value })}
+                      className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1.5 text-xl lg:text-2xl font-semibold text-[#141413] focus:outline-none focus:border-[#2563EB]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    />
+                  ) : (
+                    <h3
+                      className="text-xl sm:text-2xl lg:text-[28px] font-semibold leading-tight text-[#141413]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      {slide.title}
+                    </h3>
+                  )}
+                  {isEditing ? (
+                    <textarea
+                      value={slide.body}
+                      onChange={(e) => onUpdateSlide({ body: e.target.value })}
+                      rows={2}
+                      className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1 text-xs text-[#52525B] focus:outline-none focus:border-[#2563EB]"
+                    />
+                  ) : (
+                    <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed line-clamp-2">
+                      {slide.body || slide.subtitle}
                     </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {slide.layout === 'cta' && (
-            <div className="flex flex-col justify-center w-full max-w-3xl space-y-4">
-              <p className="text-xs font-semibold" style={{ color: accent }}>
-                {slide.kicker}
-              </p>
-              {isEditing ? (
-                <input
-                  type="text"
-                  value={slide.title}
-                  onChange={(e) => onUpdateSlide({ title: e.target.value })}
-                  className="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-2xl lg:text-3xl font-semibold text-white focus:outline-none focus:border-white"
-                  style={{ fontFamily: 'var(--font-display)' }}
-                />
-              ) : (
-                <h3
-                  className="text-2xl sm:text-3xl lg:text-4xl font-semibold leading-tight text-white"
-                  style={{ fontFamily: 'var(--font-display)' }}
-                >
-                  {slide.title}
-                </h3>
-              )}
-              {isEditing ? (
-                <textarea
-                  value={slide.body}
-                  onChange={(e) => onUpdateSlide({ body: e.target.value })}
-                  rows={2}
-                  className="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-1.5 text-sm text-white/80 focus:outline-none focus:border-white"
-                />
-              ) : (
-                <>
-                  <p className="text-sm sm:text-base text-white/80 leading-relaxed">
-                    {slide.subtitle}
-                  </p>
-                  <p className="text-xs sm:text-sm text-white/60 leading-relaxed hidden sm:block">
-                    {slide.body}
-                  </p>
-                </>
-              )}
-              <div className="pt-2">
-                <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-lg bg-white/10 border border-white/15 text-xs sm:text-sm font-mono text-white max-w-full">
-                  <Globe className="w-4 h-4 shrink-0 text-white/70" />
-                  <span className="truncate">{album.sourceUrl}</span>
+                  )}
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 items-stretch pt-1">
+                  {(slide.metrics && slide.metrics.length > 0
+                    ? slide.metrics.slice(0, 3)
+                    : slide.bullets.slice(0, 3).map((b, i) => ({
+                        value: `0${i + 1}`,
+                        label: 'Destaque',
+                        detail: b,
+                      }))
+                  ).map((m, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-white border border-[#E4E4E7] rounded-xl p-3.5 lg:p-4 flex flex-col justify-between"
+                    >
+                      <div>
+                        <p
+                          className="text-lg lg:text-2xl font-semibold tabular-nums leading-none"
+                          style={{ fontFamily: 'var(--font-display)', color: accent }}
+                        >
+                          {m.value}
+                        </p>
+                        <h4 className="text-xs font-semibold text-[#141413] mt-2 line-clamp-2">
+                          {m.label}
+                        </h4>
+                      </div>
+                      <p className="text-[11px] text-[#52525B] mt-1.5 leading-snug line-clamp-3">
+                        {m.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="md:col-span-5 hidden md:block min-h-0">
+                <SlideImageBox
+                  imageUrl={slide.imageUrl}
+                  caption={slide.imageCaption}
+                  accentColor={accent}
+                  domain={album.domain}
+                  isDark={false}
+                  isEditing={isEditing}
+                  onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
+                />
               </div>
             </div>
           )}

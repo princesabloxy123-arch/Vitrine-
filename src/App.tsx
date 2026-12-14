@@ -213,7 +213,7 @@ export default function App() {
                     Coloque o link do site e baixe seu álbum de apresentação
                   </h1>
                   <p className="text-base text-[#52525B] leading-relaxed max-w-xl">
-                    Lemos a estrutura, os textos e as imagens da página informada para montar um álbum de 6 lâminas pronto para apresentar ou baixar.
+                    Extraímos as fotos e o conteúdo da página informada para montar um álbum de 6 lâminas descrevendo cada imagem e o que sua plataforma tem de melhor, pronto para baixar.
                   </p>
                 </div>
 

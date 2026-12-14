@@ -12,14 +12,20 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
+function getGeminiApiKey(): string | undefined {
+  return process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+}
+
+function getAiClient(): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey: getGeminiApiKey(),
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
     },
-  },
-});
+  });
+}
 
 function isPrivateIp(ip: string): boolean {
   if (net.isIPv4(ip)) {
@@ -125,6 +131,12 @@ function toProxiedImageUrl(rawImageUrl: string | undefined): string | undefined 
   return `/api/image-proxy?url=${encodeURIComponent(rawImageUrl)}`;
 }
 
+interface ExtractedImageMeta {
+  url: string;
+  alt: string;
+  context: string;
+}
+
 interface ScrapedSiteData {
   finalUrl: string;
   domain: string;
@@ -134,7 +146,7 @@ interface ScrapedSiteData {
   themeColor: string;
   faviconUrl?: string;
   ogImage?: string;
-  images: string[];
+  images: ExtractedImageMeta[];
   headings: string[];
   paragraphs: string[];
   listItems: string[];
@@ -172,7 +184,7 @@ async function scrapeWebsite(targetUrl: URL): Promise<ScrapedSiteData | null> {
     const html = (await response.text()).slice(0, 1_500_000);
     const $ = cheerio.load(html);
 
-    $('script, style, noscript, iframe, svg').remove();
+    $('script:not([type="application/ld+json"]), style, noscript, iframe, svg').remove();
 
     const title =
       $('meta[property="og:title"]').attr('content')?.trim() ||
@@ -203,29 +215,67 @@ async function scrapeWebsite(targetUrl: URL): Promise<ScrapedSiteData | null> {
     const ogImage =
       resolveAbsoluteUrl($('meta[property="og:image"]').attr('content'), finalUrl) ||
       resolveAbsoluteUrl($('meta[name="twitter:image"]').attr('content'), finalUrl) ||
+      resolveAbsoluteUrl($('link[rel="image_src"]').attr('href'), finalUrl) ||
       undefined;
 
-    const imageSet = new Set<string>();
+    const imageMap = new Map<string, ExtractedImageMeta>();
     if (ogImage && isLikelyUsefulImage(ogImage)) {
-      imageSet.add(ogImage);
+      imageMap.set(ogImage, {
+        url: ogImage,
+        alt: title,
+        context: description || `Imagem principal de apresentação de ${siteName}`,
+      });
     }
 
     $('img').each((_, el) => {
-      if (imageSet.size >= 10) return;
+      if (imageMap.size >= 14) return;
       const src =
         $(el).attr('src') ||
         $(el).attr('data-src') ||
         $(el).attr('data-lazy-src') ||
         $(el).attr('srcset')?.split(',')[0]?.trim().split(' ')[0];
       const abs = resolveAbsoluteUrl(src, finalUrl);
-      if (!abs || !isLikelyUsefulImage(abs)) return;
+      if (!abs || !isLikelyUsefulImage(abs) || imageMap.has(abs)) return;
       const widthAttr = Number($(el).attr('width') || '0');
       const heightAttr = Number($(el).attr('height') || '0');
       if ((widthAttr > 0 && widthAttr < 80) || (heightAttr > 0 && heightAttr < 80)) {
         return;
       }
-      imageSet.add(abs);
+
+      const alt = ($(el).attr('alt') || $(el).attr('title') || '').replace(/\s+/g, ' ').trim();
+      const figureCaption = $(el).closest('figure').find('figcaption').text().replace(/\s+/g, ' ').trim();
+      const nearestSection = $(el)
+        .closest('section, article, div')
+        .find('h1, h2, h3, p')
+        .slice(0, 2)
+        .map((__, node) => $(node).text().replace(/\s+/g, ' ').trim())
+        .get()
+        .join(' — ');
+      const context = (figureCaption || nearestSection || alt || siteName).slice(0, 200);
+
+      imageMap.set(abs, {
+        url: abs,
+        alt: alt || `Imagem de ${siteName}`,
+        context,
+      });
     });
+
+    $('script[type="application/ld+json"]').each((_, el) => {
+      if (imageMap.size >= 14) return;
+      const raw = $(el).text();
+      const matches = raw.match(/https?:\/\/[^"'\s]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s]*)?/gi) || [];
+      for (const match of matches.slice(0, 4)) {
+        if (!imageMap.has(match) && isLikelyUsefulImage(match)) {
+          imageMap.set(match, {
+            url: match,
+            alt: `Visual de ${siteName}`,
+            context: description || siteName,
+          });
+        }
+      }
+    });
+
+    $('script').remove();
 
     const headingSet = new Set<string>();
     $('h1, h2, h3').each((_, el) => {
@@ -270,7 +320,7 @@ async function scrapeWebsite(targetUrl: URL): Promise<ScrapedSiteData | null> {
       themeColor,
       faviconUrl,
       ogImage,
-      images: Array.from(imageSet),
+      images: Array.from(imageMap.values()),
       headings,
       paragraphs,
       listItems,
@@ -291,7 +341,7 @@ const albumResponseSchema = {
     accentColor: { type: Type.STRING, description: 'Cor hexadecimal de destaque da marca (ex: #2563EB).' },
     slides: {
       type: Type.ARRAY,
-      description: 'Exatamente 6 páginas de álbum de apresentação em português.',
+      description: 'Exatamente 6 páginas de álbum de apresentação em português, todas com foto + descrição do que a foto mostra e do que a plataforma tem de melhor.',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -301,12 +351,12 @@ const albumResponseSchema = {
           },
           kicker: { type: Type.STRING, description: 'Subtítulo curto de seção (2 a 4 palavras).' },
           title: { type: Type.STRING, description: 'Título editorial claro e direto (4 a 10 palavras).' },
-          subtitle: { type: Type.STRING, description: 'Subtítulo explicativo curto (1 frase).' },
-          body: { type: Type.STRING, description: 'Parágrafo conciso e informativo (2 a 4 frases).' },
+          subtitle: { type: Type.STRING, description: 'Subtítulo explicativo conectando a foto ao melhor da plataforma.' },
+          body: { type: Type.STRING, description: 'Texto descrevendo o que a foto apresenta e o que a plataforma/site tem de melhor nesse ponto (2 a 4 frases).' },
           bullets: {
             type: Type.ARRAY,
             items: { type: Type.STRING },
-            description: 'Lista de 3 a 4 pontos objetivos.',
+            description: 'Lista de 3 pontos objetivos destacando os benefícios visíveis nessa foto/seção.',
           },
           highlights: {
             type: Type.ARRAY,
@@ -318,7 +368,7 @@ const albumResponseSchema = {
               },
               required: ['title', 'description'],
             },
-            description: 'Para layout highlights: 3 ou 4 pilares com título e descrição.',
+            description: 'Para layout highlights: 3 diferenciais que a plataforma oferece de melhor.',
           },
           metrics: {
             type: Type.ARRAY,
@@ -331,18 +381,18 @@ const albumResponseSchema = {
               },
               required: ['value', 'label', 'detail'],
             },
-            description: 'Para layout metrics: 3 ou 4 fatos, números ou especificações do site.',
+            description: 'Para layout metrics: 3 fatos, números ou especificações reais do site.',
           },
           imageIndex: {
             type: Type.INTEGER,
-            description: 'Índice da imagem extraída (0-based) ou -1 se não houver.',
+            description: 'Índice da imagem extraída (0-based) escolhida para esta página.',
           },
           imageCaption: {
             type: Type.STRING,
-            description: 'Legenda curta para a imagem da página.',
+            description: 'Legenda curta descrevendo exatamente o que aparece nesta foto.',
           },
         },
-        required: ['layout', 'kicker', 'title', 'subtitle', 'body', 'bullets'],
+        required: ['layout', 'kicker', 'title', 'subtitle', 'body', 'bullets', 'imageCaption'],
       },
     },
   },
@@ -434,12 +484,15 @@ async function startServer() {
   });
 
   app.post('/api/generate-album', async (req, res) => {
-    if (!process.env.GEMINI_API_KEY) {
+    if (!getGeminiApiKey()) {
       res.status(500).json({
-        error: 'Chave da API Gemini não configurada no servidor (Settings > Secrets).',
+        error:
+          'Chave GEMINI_API_KEY não configurada no servidor. Adicione GEMINI_API_KEY nas variáveis de ambiente (Environment) do seu servidor ou em Settings > Secrets.',
       });
       return;
     }
+
+    const ai = getAiClient();
 
     const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
     const style = ['editorial', 'executivo', 'visual'].includes(req.body?.style)
@@ -490,10 +543,20 @@ async function startServer() {
         return;
       }
 
-      const imageCatalog = (scraped?.images || []).map((imgUrl, idx) => `[${idx}] ${imgUrl}`).join('\n');
+      const imageCatalog = (scraped?.images || [])
+        .map(
+          (img, idx) =>
+            `[${idx}] URL: ${img.url} | Descrição alt: ${img.alt} | Contexto na página: ${img.context}`
+        )
+        .join('\n');
 
       const prompt = `Você é um diretor de criação editorial especializado em criar álbuns de apresentação de alto nível a partir de websites.
 Crie um álbum de apresentação completo em PORTUGUÊS (Brasil) para o site abaixo.
+
+Objetivo principal:
+Cada uma das 6 páginas do álbum deve unir UMA FOTO extraída do site com uma escrita clara e envolvente que:
+1) Descreva o que aquela foto mostra (usando o contexto e texto alternativo da imagem); e
+2) Destaque o que a plataforma/site tem de melhor (seus principais diferenciais, recursos, qualidade e benefícios para o cliente).
 
 ${styleGuide}
 
@@ -512,19 +575,19 @@ ${scraped && scraped.listItems.length > 0 ? `Itens e recursos listados no site:\
 
 ${urlContextSummary ? `Resumo obtido diretamente da URL:\n${urlContextSummary}` : ''}
 
-Imagens disponíveis do site (use imageIndex correspondente quando fizer sentido, ou -1 se não houver):
+Catálogo de fotos disponíveis do site (distribua imagens diferentes entre as 6 páginas sempre que houver):
 ${imageCatalog || 'Nenhuma imagem extraída diretamente.'}
 
 Regras obrigatórias:
 1. Gere EXATAMENTE 6 páginas no array "slides", seguindo rigorosamente esta ordem de layouts:
-   - Página 1: layout "cover" (Capa do álbum)
-   - Página 2: layout "overview" (Visão Geral e Propósito)
-   - Página 3: layout "highlights" (Pilares e Diferenciais — preencha o campo "highlights" com 3 ou 4 itens)
-   - Página 4: layout "gallery" (Vitrine Visual e Experiência — associe uma imagem se disponível)
-   - Página 5: layout "metrics" (Fatos, Especificações ou Oferta — preencha "metrics" com 3 ou 4 itens curtos com value, label e detail baseados no conteúdo real do site, sem inventar números falsos; se o site não tiver números, use especificações curtas como "100% Web", "Foco", "Alcance", "Formato")
-   - Página 6: layout "cta" (Conclusão e Próximos Passos)
-2. Baseie-se fielmente no conteúdo real do site. Não invente prêmios, clientes ou estatísticas que não existam no contexto.
-3. Escreva textos claros, elegantes e concisos, fáceis de ler em um álbum de apresentação widescreen (16:9).
+   - Página 1: layout "cover" (Capa do álbum — foto principal + visão geral do que a plataforma faz de melhor)
+   - Página 2: layout "overview" (Foto + descrição detalhada da proposta e da experiência oferecida)
+   - Página 3: layout "highlights" (Foto + descrição da imagem + "highlights" com 3 grandes diferenciais do que a plataforma tem de melhor)
+   - Página 4: layout "gallery" (Foto em destaque + legenda detalhada + análise do produto/serviço exibido)
+   - Página 5: layout "metrics" (Foto + descrição da imagem + "metrics" com 3 fatos, números ou especificações reais que comprovam o valor da plataforma)
+   - Página 6: layout "cta" (Foto final + síntese do que a plataforma tem de melhor e convite para conhecer o site)
+2. Em TODAS as 6 páginas, escolha o "imageIndex" correspondente do catálogo (evite repetir a mesma foto se houver várias disponíveis) e preencha "imageCaption" descrevendo diretamente a foto escolhida.
+3. No campo "body" e "subtitle" de cada página, conecte a foto apresentada ao que a plataforma oferece de melhor, sem inventar dados falsos.
 4. Nunca use emojis, prefixos técnicos (como "// 01") ou texto todo em maiúsculas nos títulos.`;
 
       const aiResponse = await ai.models.generateContent({
@@ -534,7 +597,7 @@ Regras obrigatórias:
           responseMimeType: 'application/json',
           responseSchema: albumResponseSchema,
           systemInstruction:
-            'Você cria álbuns de apresentação editoriais em português do Brasil em formato JSON estruturado, fiel ao conteúdo real do website fornecido.',
+            'Você cria álbuns de apresentação editoriais em português do Brasil em formato JSON estruturado, descrevendo cada foto do site e destacando o que a plataforma tem de melhor.',
         },
       });
 
@@ -564,10 +627,10 @@ Regras obrigatórias:
 
       const rawImages = scraped?.images || [];
       const proxiedImages = rawImages
-        .map((url) => toProxiedImageUrl(url))
+        .map((img) => toProxiedImageUrl(img.url))
         .filter((u): u is string => Boolean(u));
 
-      const coverRaw = scraped?.ogImage || rawImages[0];
+      const coverRaw = scraped?.ogImage || rawImages[0]?.url;
       const coverProxied = toProxiedImageUrl(coverRaw);
       const faviconProxied = toProxiedImageUrl(scraped?.faviconUrl);
       const accentColor = sanitizeHexColor(parsedAlbum.accentColor || scraped?.themeColor);
@@ -579,7 +642,7 @@ Regras obrigatórias:
         let assignedImage: string | undefined;
         if (typeof slide.imageIndex === 'number' && slide.imageIndex >= 0 && proxiedImages[slide.imageIndex]) {
           assignedImage = proxiedImages[slide.imageIndex];
-        } else if ((layout === 'cover' || layout === 'gallery' || layout === 'overview') && proxiedImages.length > 0) {
+        } else if (proxiedImages.length > 0) {
           assignedImage = proxiedImages[idx % proxiedImages.length];
         }
 
@@ -591,9 +654,9 @@ Regras obrigatórias:
           title: slide.title,
           subtitle: slide.subtitle,
           body: slide.body,
-          bullets: Array.isArray(slide.bullets) ? slide.bullets.slice(0, 4) : [],
-          highlights: Array.isArray(slide.highlights) ? slide.highlights.slice(0, 4) : undefined,
-          metrics: Array.isArray(slide.metrics) ? slide.metrics.slice(0, 4) : undefined,
+          bullets: Array.isArray(slide.bullets) ? slide.bullets.slice(0, 3) : [],
+          highlights: Array.isArray(slide.highlights) ? slide.highlights.slice(0, 3) : undefined,
+          metrics: Array.isArray(slide.metrics) ? slide.metrics.slice(0, 3) : undefined,
           imageUrl: assignedImage,
           imageCaption: slide.imageCaption || parsedAlbum.siteName,
         };

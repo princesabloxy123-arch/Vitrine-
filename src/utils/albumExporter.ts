@@ -237,49 +237,73 @@ export async function renderSlideToCanvas(
 
   const loadedImg = slide.imageUrl ? await loadImageElement(slide.imageUrl) : null;
 
-  if (slide.layout === 'cover') {
-    const leftW = 860;
-    ctx.fillStyle = accent;
-    ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(slide.kicker, padX, 210);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '600 72px "Fraunces", Georgia, serif';
-    const titleLines = wrapTextLines(ctx, slide.title, leftW, 4);
-    let nextY = drawLines(ctx, titleLines, padX, 295, 84);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
-    ctx.font = '400 30px "Plus Jakarta Sans", sans-serif';
-    const subLines = wrapTextLines(ctx, slide.subtitle, leftW, 3);
-    nextY = drawLines(ctx, subLines, padX, nextY + 28, 44);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.62)';
-    ctx.font = '400 24px "Plus Jakarta Sans", sans-serif';
-    const bodyLines = wrapTextLines(ctx, slide.body, leftW, 4);
-    drawLines(ctx, bodyLines, padX, nextY + 26, 36);
-
-    // Bottom bullets summary
-    let bulletY = 850;
-    ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
-    for (const bullet of slide.bullets.slice(0, 3)) {
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.arc(padX + 8, bulletY - 7, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      const bLines = wrapTextLines(ctx, bullet, leftW - 36, 1);
-      ctx.fillText(bLines[0] || bullet, padX + 28, bulletY);
-      bulletY += 42;
-    }
-
-    const imgX = 1040;
+  if (slide.layout === 'cover' || slide.layout === 'cta') {
+    const isCta = slide.layout === 'cta';
+    const textX = isCta ? 900 : padX;
+    const leftW = isCta ? SLIDE_W - padX - 900 : 860;
+    const imgX = isCta ? padX : 1040;
     const imgY = 165;
-    const imgW = SLIDE_W - padX - imgX;
-    const imgH = 790;
+    const imgW = isCta ? 730 : SLIDE_W - padX - 1040;
+    const imgH = 735;
+
     if (loadedImg) {
       drawCoverImage(ctx, loadedImg, imgX, imgY, imgW, imgH, 24);
     } else {
-      drawAbstractVisualPlaceholder(ctx, imgX, imgY, imgW, imgH, accent, album.domain);
+      drawAbstractVisualPlaceholder(ctx, imgX, imgY, imgW, imgH, accent, slide.imageCaption || album.domain);
+    }
+
+    if (slide.imageCaption) {
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.font = '400 20px "Plus Jakarta Sans", sans-serif';
+      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 2);
+      drawLines(ctx, cap, imgX, imgY + imgH + 36, 28);
+    }
+
+    ctx.fillStyle = accent;
+    ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(slide.kicker, textX, 210);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '600 68px "Fraunces", Georgia, serif';
+    const titleLines = wrapTextLines(ctx, slide.title, leftW, 3);
+    let nextY = drawLines(ctx, titleLines, textX, 290, 80);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.font = '400 28px "Plus Jakarta Sans", sans-serif';
+    const subLines = wrapTextLines(ctx, slide.subtitle, leftW, 3);
+    nextY = drawLines(ctx, subLines, textX, nextY + 24, 42);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.font = '400 24px "Plus Jakarta Sans", sans-serif';
+    const bodyLines = wrapTextLines(ctx, slide.body, leftW, 4);
+    drawLines(ctx, bodyLines, textX, nextY + 24, 36);
+
+    if (isCta) {
+      const boxY = 800;
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      drawRoundedRect(ctx, textX, boxY, leftW, 88, 16);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '500 24px "JetBrains Mono", monospace';
+      const urlText = wrapTextLines(ctx, album.sourceUrl, leftW - 64, 1)[0] || album.sourceUrl;
+      ctx.fillText(urlText, textX + 32, boxY + 54);
+    } else {
+      let bulletY = 850;
+      ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
+      for (const bullet of slide.bullets.slice(0, 3)) {
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(textX + 8, bulletY - 7, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        const bLines = wrapTextLines(ctx, bullet, leftW - 36, 1);
+        ctx.fillText(bLines[0] || bullet, textX + 28, bulletY);
+        bulletY += 42;
+      }
     }
   } else if (slide.layout === 'overview' || slide.layout === 'gallery') {
     const isGallery = slide.layout === 'gallery';
@@ -288,7 +312,7 @@ export async function renderSlideToCanvas(
     const imgX = isGallery ? padX : 960;
     const imgW = isGallery ? 860 : SLIDE_W - padX - 960;
     const imgY = 165;
-    const imgH = 760;
+    const imgH = 740;
 
     if (loadedImg) {
       drawCoverImage(ctx, loadedImg, imgX, imgY, imgW, imgH, 22);
@@ -299,8 +323,8 @@ export async function renderSlideToCanvas(
     if (slide.imageCaption) {
       ctx.fillStyle = '#52525B';
       ctx.font = '400 20px "Plus Jakarta Sans", sans-serif';
-      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 1)[0] || '';
-      ctx.fillText(cap, imgX, imgY + imgH + 38);
+      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 2);
+      drawLines(ctx, cap, imgX, imgY + imgH + 36, 28);
     }
 
     ctx.fillStyle = accent;
@@ -308,23 +332,22 @@ export async function renderSlideToCanvas(
     ctx.fillText(slide.kicker, textX, 200);
 
     ctx.fillStyle = '#141413';
-    ctx.font = '600 56px "Fraunces", Georgia, serif';
+    ctx.font = '600 54px "Fraunces", Georgia, serif';
     const titleLines = wrapTextLines(ctx, slide.title, textW, 3);
-    let cursorY = drawLines(ctx, titleLines, textX, 272, 68);
+    let cursorY = drawLines(ctx, titleLines, textX, 272, 66);
 
     ctx.fillStyle = '#3F3F46';
-    ctx.font = '500 28px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '500 27px "Plus Jakarta Sans", sans-serif';
     const subLines = wrapTextLines(ctx, slide.subtitle, textW, 2);
-    cursorY = drawLines(ctx, subLines, textX, cursorY + 18, 40);
+    cursorY = drawLines(ctx, subLines, textX, cursorY + 18, 38);
 
     ctx.fillStyle = '#52525B';
     ctx.font = '400 24px "Plus Jakarta Sans", sans-serif';
     const bodyLines = wrapTextLines(ctx, slide.body, textW, 5);
     cursorY = drawLines(ctx, bodyLines, textX, cursorY + 24, 38);
 
-    // Bullets
     let bY = Math.max(cursorY + 34, 680);
-    for (const bullet of slide.bullets.slice(0, 4)) {
+    for (const bullet of slide.bullets.slice(0, 3)) {
       ctx.fillStyle = accent;
       ctx.fillRect(textX, bY - 12, 16, 3);
       ctx.fillStyle = '#18181B';
@@ -333,42 +356,57 @@ export async function renderSlideToCanvas(
       bY = drawLines(ctx, lines, textX + 30, bY, 32) + 18;
     }
   } else if (slide.layout === 'highlights') {
+    const imgX = padX;
+    const imgY = 165;
+    const imgW = 700;
+    const imgH = 735;
+    const rightX = 870;
+    const rightW = SLIDE_W - padX - rightX;
+
+    if (loadedImg) {
+      drawCoverImage(ctx, loadedImg, imgX, imgY, imgW, imgH, 22);
+    } else {
+      drawAbstractVisualPlaceholder(ctx, imgX, imgY, imgW, imgH, accent, slide.imageCaption || album.siteName);
+    }
+
+    if (slide.imageCaption) {
+      ctx.fillStyle = '#52525B';
+      ctx.font = '400 20px "Plus Jakarta Sans", sans-serif';
+      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 2);
+      drawLines(ctx, cap, imgX, imgY + imgH + 36, 28);
+    }
+
     ctx.fillStyle = accent;
     ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(slide.kicker, padX, 185);
+    ctx.fillText(slide.kicker, rightX, 185);
 
     ctx.fillStyle = '#141413';
-    ctx.font = '600 58px "Fraunces", Georgia, serif';
-    const titleLines = wrapTextLines(ctx, slide.title, 1300, 2);
-    const nextY = drawLines(ctx, titleLines, padX, 255, 68);
+    ctx.font = '600 48px "Fraunces", Georgia, serif';
+    const titleLines = wrapTextLines(ctx, slide.title, rightW, 2);
+    const nextY = drawLines(ctx, titleLines, rightX, 248, 58);
 
     ctx.fillStyle = '#52525B';
-    ctx.font = '400 26px "Plus Jakarta Sans", sans-serif';
-    const subLines = wrapTextLines(ctx, slide.subtitle, 1300, 2);
-    drawLines(ctx, subLines, padX, nextY + 14, 38);
+    ctx.font = '400 23px "Plus Jakarta Sans", sans-serif';
+    const bodyLines = wrapTextLines(ctx, slide.body || slide.subtitle, rightW, 2);
+    drawLines(ctx, bodyLines, rightX, nextY + 12, 34);
 
     const items =
       slide.highlights && slide.highlights.length > 0
-        ? slide.highlights.slice(0, 4)
-        : slide.bullets.slice(0, 4).map((b, i) => ({
-            title: `Ponto ${i + 1}`,
+        ? slide.highlights.slice(0, 3)
+        : slide.bullets.slice(0, 3).map((b, i) => ({
+            title: `Diferencial ${i + 1}`,
             description: b,
           }));
 
-    const cols = 2;
-    const gap = 36;
-    const cardW = (SLIDE_W - padX * 2 - gap) / cols;
-    const cardH = 260;
-    const startY = 415;
+    const cardH = 148;
+    const gap = 22;
+    const startY = 445;
 
     items.forEach((item, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const cx = padX + col * (cardW + gap);
-      const cy = startY + row * (cardH + gap);
+      const cy = startY + idx * (cardH + gap);
 
       ctx.fillStyle = '#FFFFFF';
-      drawRoundedRect(ctx, cx, cy, cardW, cardH, 20);
+      drawRoundedRect(ctx, rightX, cy, rightW, cardH, 18);
       ctx.fill();
       ctx.strokeStyle = '#E4E4E7';
       ctx.lineWidth = 2;
@@ -376,105 +414,92 @@ export async function renderSlideToCanvas(
 
       ctx.fillStyle = accent;
       ctx.font = '500 22px "JetBrains Mono", monospace';
-      ctx.fillText(String(idx + 1).padStart(2, '0'), cx + 40, cy + 54);
+      ctx.fillText(String(idx + 1).padStart(2, '0'), rightX + 34, cy + 52);
 
       ctx.fillStyle = '#141413';
-      ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
-      const hTitle = wrapTextLines(ctx, item.title, cardW - 80, 1)[0] || item.title;
-      ctx.fillText(hTitle, cx + 40, cy + 106);
+      ctx.font = '600 27px "Plus Jakarta Sans", sans-serif';
+      const hTitle = wrapTextLines(ctx, item.title, rightW - 120, 1)[0] || item.title;
+      ctx.fillText(hTitle, rightX + 94, cy + 52);
 
       ctx.fillStyle = '#52525B';
-      ctx.font = '400 23px "Plus Jakarta Sans", sans-serif';
-      const descLines = wrapTextLines(ctx, item.description, cardW - 80, 3);
-      drawLines(ctx, descLines, cx + 40, cy + 154, 34);
+      ctx.font = '400 21px "Plus Jakarta Sans", sans-serif';
+      const descLines = wrapTextLines(ctx, item.description, rightW - 120, 2);
+      drawLines(ctx, descLines, rightX + 94, cy + 92, 30);
     });
-  } else if (slide.layout === 'metrics') {
+  } else {
+    // metrics layout: text + 3 metric cards on left, photo + caption on right
+    const leftW = 940;
+    const imgX = 1110;
+    const imgY = 165;
+    const imgW = SLIDE_W - padX - imgX;
+    const imgH = 735;
+
+    if (loadedImg) {
+      drawCoverImage(ctx, loadedImg, imgX, imgY, imgW, imgH, 22);
+    } else {
+      drawAbstractVisualPlaceholder(ctx, imgX, imgY, imgW, imgH, accent, slide.imageCaption || album.siteName);
+    }
+
+    if (slide.imageCaption) {
+      ctx.fillStyle = '#52525B';
+      ctx.font = '400 20px "Plus Jakarta Sans", sans-serif';
+      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 2);
+      drawLines(ctx, cap, imgX, imgY + imgH + 36, 28);
+    }
+
     ctx.fillStyle = accent;
     ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(slide.kicker, padX, 185);
 
     ctx.fillStyle = '#141413';
-    ctx.font = '600 58px "Fraunces", Georgia, serif';
-    const titleLines = wrapTextLines(ctx, slide.title, 1300, 2);
-    const nextY = drawLines(ctx, titleLines, padX, 255, 68);
+    ctx.font = '600 50px "Fraunces", Georgia, serif';
+    const titleLines = wrapTextLines(ctx, slide.title, leftW, 2);
+    const nextY = drawLines(ctx, titleLines, padX, 250, 60);
 
     ctx.fillStyle = '#52525B';
-    ctx.font = '400 26px "Plus Jakarta Sans", sans-serif';
-    const bodyLines = wrapTextLines(ctx, slide.body || slide.subtitle, 1400, 2);
-    drawLines(ctx, bodyLines, padX, nextY + 14, 38);
+    ctx.font = '400 24px "Plus Jakarta Sans", sans-serif';
+    const bodyLines = wrapTextLines(ctx, slide.body || slide.subtitle, leftW, 3);
+    drawLines(ctx, bodyLines, padX, nextY + 14, 36);
 
     const metrics =
       slide.metrics && slide.metrics.length > 0
-        ? slide.metrics.slice(0, 4)
-        : slide.bullets.slice(0, 4).map((b, i) => ({
+        ? slide.metrics.slice(0, 3)
+        : slide.bullets.slice(0, 3).map((b, i) => ({
             value: `0${i + 1}`,
-            label: 'Especificação',
+            label: 'Destaque',
             detail: b,
           }));
 
     const count = metrics.length;
-    const gap = 32;
-    const cardW = (SLIDE_W - padX * 2 - gap * (count - 1)) / count;
-    const cardY = 460;
+    const gap = 24;
+    const cardW = (leftW - gap * (count - 1)) / count;
+    const cardY = 500;
     const cardH = 380;
 
     metrics.forEach((m, idx) => {
       const cx = padX + idx * (cardW + gap);
       ctx.fillStyle = '#FFFFFF';
-      drawRoundedRect(ctx, cx, cardY, cardW, cardH, 20);
+      drawRoundedRect(ctx, cx, cardY, cardW, cardH, 18);
       ctx.fill();
       ctx.strokeStyle = '#E4E4E7';
       ctx.lineWidth = 2;
       ctx.stroke();
 
       ctx.fillStyle = accent;
-      ctx.font = '600 52px "Fraunces", Georgia, serif';
-      const valLine = wrapTextLines(ctx, m.value, cardW - 64, 1)[0] || m.value;
-      ctx.fillText(valLine, cx + 32, cardY + 95);
+      ctx.font = '600 46px "Fraunces", Georgia, serif';
+      const valLine = wrapTextLines(ctx, m.value, cardW - 52, 1)[0] || m.value;
+      ctx.fillText(valLine, cx + 26, cardY + 86);
 
       ctx.fillStyle = '#141413';
-      ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-      const lblLines = wrapTextLines(ctx, m.label, cardW - 64, 2);
-      const afterLabel = drawLines(ctx, lblLines, cx + 32, cardY + 165, 34);
+      ctx.font = '600 23px "Plus Jakarta Sans", sans-serif';
+      const lblLines = wrapTextLines(ctx, m.label, cardW - 52, 2);
+      const afterLabel = drawLines(ctx, lblLines, cx + 26, cardY + 150, 32);
 
       ctx.fillStyle = '#52525B';
-      ctx.font = '400 21px "Plus Jakarta Sans", sans-serif';
-      const detLines = wrapTextLines(ctx, m.detail, cardW - 64, 4);
-      drawLines(ctx, detLines, cx + 32, afterLabel + 20, 30);
+      ctx.font = '400 19px "Plus Jakarta Sans", sans-serif';
+      const detLines = wrapTextLines(ctx, m.detail, cardW - 52, 4);
+      drawLines(ctx, detLines, cx + 26, afterLabel + 18, 28);
     });
-  } else {
-    // CTA / Closing dark slide
-    ctx.fillStyle = accent;
-    ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(slide.kicker, padX, 230);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '600 68px "Fraunces", Georgia, serif';
-    const titleLines = wrapTextLines(ctx, slide.title, 1280, 3);
-    let cursorY = drawLines(ctx, titleLines, padX, 315, 82);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.78)';
-    ctx.font = '400 30px "Plus Jakarta Sans", sans-serif';
-    const subLines = wrapTextLines(ctx, slide.subtitle, 1180, 2);
-    cursorY = drawLines(ctx, subLines, padX, cursorY + 24, 44);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.font = '400 25px "Plus Jakarta Sans", sans-serif';
-    const bodyLines = wrapTextLines(ctx, slide.body, 1180, 3);
-    cursorY = drawLines(ctx, bodyLines, padX, cursorY + 24, 38);
-
-    // Link box
-    const boxY = 760;
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    drawRoundedRect(ctx, padX, boxY, 920, 96, 16);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '500 26px "JetBrains Mono", monospace';
-    ctx.fillText(album.sourceUrl, padX + 36, boxY + 58);
   }
 
   // Footer
