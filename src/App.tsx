@@ -1,12 +1,28 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import { ArrowRight, Link2, Loader2, Trash2 } from 'lucide-react';
+import AdminPanel from './components/AdminPanel';
 import AlbumViewer from './components/AlbumViewer';
 import {
   HERO_PREVIEW_IMAGE,
   QUICK_EXAMPLE_URLS,
   SAMPLE_ALBUM,
 } from './data/sampleAlbums';
+import { auth, db } from './firebase';
 import type { AlbumSlide, AlbumStyle, PresentationAlbum } from './types/album';
+import { handleFirestoreError, OperationType } from './utils/firestoreErrors';
 
 const STORAGE_KEY = 'folio_recent_albums_v1';
 
@@ -16,12 +32,49 @@ const STYLE_OPTIONS: Array<{ id: AlbumStyle; label: string }> = [
   { id: 'visual', label: 'Visual' },
 ];
 
+function sanitizeAlbumForFirestore(album: PresentationAlbum, ownerId: string) {
+  const safeId = album.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  const safeSlides = JSON.parse(JSON.stringify(album.slides.slice(0, 8)));
+  const payload: Record<string, unknown> = {
+    id: safeId,
+    ownerId,
+    siteName: (album.siteName || album.domain || 'Site').slice(0, 120),
+    domain: (album.domain || 'site').slice(0, 180),
+    sourceUrl: (album.sourceUrl || 'https://').slice(0, 500),
+    tagline: (album.tagline || '').slice(0, 300),
+    style: ['editorial', 'executivo', 'visual'].includes(album.style)
+      ? album.style
+      : 'editorial',
+    accentColor:
+      album.accentColor && album.accentColor.length >= 4
+        ? album.accentColor.slice(0, 16)
+        : '#2563EB',
+    slides: safeSlides,
+    createdAt: serverTimestamp(),
+  };
+
+  if (
+    typeof album.coverImage === 'string' &&
+    album.coverImage.length > 0 &&
+    album.coverImage.length <= 1000
+  ) {
+    payload.coverImage = album.coverImage;
+  }
+
+  return { safeId, payload };
+}
+
 export default function App() {
   const [urlInput, setUrlInput] = useState('');
   const [selectedStyle, setSelectedStyle] = useState<AlbumStyle>('editorial');
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [heroImageFailed, setHeroImageFailed] = useState(false);
+
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [albumSignal, setAlbumSignal] = useState(0);
+  const [cloudAlbumIds, setCloudAlbumIds] = useState<Set<string>>(() => new Set());
 
   const [recentAlbums, setRecentAlbums] = useState<PresentationAlbum[]>(() => {
     try {
@@ -52,6 +105,69 @@ export default function App() {
   });
 
   const urlInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) return;
+    let active = true;
+    (async () => {
+      try {
+        const q = query(
+          collection(db, 'albums'),
+          where('ownerId', '==', user.uid),
+          limit(12)
+        );
+        const snap = await getDocs(q);
+        if (!active) return;
+        const ids = new Set<string>();
+        const cloudItems: PresentationAlbum[] = snap.docs.map((d) => {
+          const data = d.data() as Omit<PresentationAlbum, 'createdAt'> & {
+            createdAt?: { toDate?: () => Date } | string;
+          };
+          ids.add(data.id);
+          const createdIso =
+            typeof data.createdAt === 'string'
+              ? data.createdAt
+              : data.createdAt && typeof data.createdAt.toDate === 'function'
+                ? data.createdAt.toDate().toISOString()
+                : new Date().toISOString();
+          return {
+            ...data,
+            createdAt: createdIso,
+          };
+        });
+        setCloudAlbumIds(ids);
+        if (cloudItems.length > 0) {
+          setRecentAlbums((prev) => {
+            const merged = [...cloudItems];
+            for (const localItem of prev) {
+              if (!merged.some((m) => m.id === localItem.id)) {
+                merged.push(localItem);
+              }
+            }
+            return merged
+              .sort(
+                (a, b) =>
+                  new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+              )
+              .slice(0, 8);
+          });
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.LIST, 'albums');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authReady, user]);
 
   useEffect(() => {
     try {
@@ -92,6 +208,17 @@ export default function App() {
         newAlbum,
         ...prev.filter((item) => item.id !== newAlbum.id),
       ].slice(0, 8));
+      setAlbumSignal((n) => n + 1);
+
+      if (user && user.emailVerified) {
+        const { safeId, payload } = sanitizeAlbumForFirestore(newAlbum, user.uid);
+        try {
+          await setDoc(doc(db, 'albums', safeId), payload);
+          setCloudAlbumIds((prev) => new Set(prev).add(safeId));
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, `albums/${safeId}`);
+        }
+      }
 
       setTimeout(() => {
         document.getElementById('album')?.scrollIntoView({ behavior: 'smooth' });
@@ -126,6 +253,15 @@ export default function App() {
       setRecentAlbums((list) =>
         list.map((item) => (item.id === updated.id ? updated : item))
       );
+
+      if (user && user.emailVerified && cloudAlbumIds.has(updated.id)) {
+        updateDoc(doc(db, 'albums', updated.id), {
+          slides: JSON.parse(JSON.stringify(updatedSlides.slice(0, 8))),
+        }).catch((err) => {
+          handleFirestoreError(err, OperationType.UPDATE, `albums/${updated.id}`);
+        });
+      }
+
       return updated;
     });
   };
@@ -138,6 +274,20 @@ export default function App() {
       }
       return next;
     });
+
+    if (user && user.emailVerified && cloudAlbumIds.has(id)) {
+      deleteDoc(doc(db, 'albums', id))
+        .then(() => {
+          setCloudAlbumIds((prev) => {
+            const copy = new Set(prev);
+            copy.delete(id);
+            return copy;
+          });
+        })
+        .catch((err) => {
+          handleFirestoreError(err, OperationType.DELETE, `albums/${id}`);
+        });
+    }
   };
 
   const focusGenerator = () => {
@@ -178,10 +328,10 @@ export default function App() {
               Exportar
             </a>
             <a
-              href="#recentes"
+              href="#admin"
               className="hover:text-[#141413] transition-colors whitespace-nowrap shrink-0"
             >
-              Recentes
+              Painel Admin
             </a>
           </nav>
 
@@ -213,7 +363,7 @@ export default function App() {
                     Coloque o link do site e baixe seu álbum de apresentação
                   </h1>
                   <p className="text-base text-[#52525B] leading-relaxed max-w-xl">
-                    Extraímos as fotos e o conteúdo da página informada para montar um álbum de 6 lâminas descrevendo cada imagem e o que sua plataforma tem de melhor, pronto para baixar.
+                    Acessamos o link informado, tiramos várias fotos reais das telas e seções do seu projeto e montamos um álbum de 6 lâminas descrevendo cada imagem e o que sua plataforma tem de melhor, pronto para baixar.
                   </p>
                 </div>
 
@@ -227,7 +377,7 @@ export default function App() {
                       htmlFor="site-url-input"
                       className="text-xs font-medium text-[#52525B]"
                     >
-                      Endereço do site
+                      Endereço do site ou projeto
                     </label>
                     <div
                       role="group"
@@ -277,7 +427,7 @@ export default function App() {
                       {isGenerating ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Gerando álbum...</span>
+                          <span>Tirando fotos do projeto...</span>
                         </>
                       ) : (
                         <>
@@ -432,6 +582,8 @@ export default function App() {
             )}
           </div>
         </section>
+        {/* Admin Panel: Gemini DB Architecture, API Keys, Connections & Env Guide */}
+        <AdminPanel user={user} authReady={authReady} refreshSignal={albumSignal} />
       </main>
 
       <footer className="border-t border-[#E4E4E7] py-6 bg-[#F8F8F6]">

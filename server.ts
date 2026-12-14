@@ -1,16 +1,280 @@
 import 'dotenv/config';
 import express from 'express';
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as cheerio from 'cheerio';
 import { GoogleGenAI, Type } from '@google/genai';
+import { chromium } from 'playwright-core';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+const BOOTSTRAP_ADMIN_EMAIL = 'hismiler35@gmail.com';
+const FALLBACK_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
+
+interface RuntimeGeminiArchitecture {
+  primaryModel: string;
+  fallbackModel: string;
+  systemInstruction: string;
+  promptTemplate: string;
+  slideLayouts: string[];
+  defaultStyle: 'editorial' | 'executivo' | 'visual';
+  slideCount: number;
+  enableUrlContextFallback: boolean;
+  enableRetryFallback: boolean;
+  apiEndpointPath: string;
+}
+
+interface RuntimeApiKey {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  keyHash: string;
+  active: boolean;
+  scope: 'full' | 'read-only';
+}
+
+interface ServerConnectionLog {
+  id: string;
+  endpoint: string;
+  method: 'GET' | 'POST';
+  source: 'plataforma-interna' | 'api-externa';
+  keyName: string;
+  keyPrefix: string;
+  targetUrl: string;
+  style: string;
+  modelUsed: string;
+  status: 'success' | 'error' | 'unauthorized';
+  httpStatus: number;
+  durationMs: number;
+  clientOrigin: string;
+  errorMessage: string;
+  timestampIso: string;
+}
+
+const DEFAULT_PROMPT_TEMPLATE = `Você é um diretor de criação editorial especializado em criar álbuns de apresentação de alto nível a partir de websites e projetos reais.
+Crie um álbum de apresentação completo em PORTUGUÊS (Brasil) para o site/projeto abaixo.
+
+Objetivo principal:
+Cada uma das {{SLIDE_COUNT}} páginas do álbum deve unir UMA FOTO / CAPTURA REAL DE TELA DO PROJETO com uma escrita clara e envolvente que:
+1) Descreva o que aquela foto/tela do projeto mostra (usando o contexto visível e a legenda da captura); e
+2) Destaque o que a plataforma/projeto tem de melhor (seus principais diferenciais, recursos, experiência visual e benefícios para o usuário).
+
+{{STYLE_GUIDE}}
+
+URL do site: {{SITE_URL}}
+Domínio: {{DOMAIN}}
+Nome detectado: {{SITE_NAME}}
+Título da página: {{PAGE_TITLE}}
+Descrição meta: {{DESCRIPTION}}
+Cor tema detectada: {{THEME_COLOR}}
+
+{{CONTENT}}
+
+{{URL_CONTEXT}}
+
+Catálogo de fotos e capturas reais tiradas do projeto (use capturas diferentes em cada página sempre que houver):
+{{IMAGE_CATALOG}}
+
+Regras obrigatórias:
+1. Gere EXATAMENTE {{SLIDE_COUNT}} páginas no array "slides", seguindo rigorosamente esta ordem de layouts:
+   - Página 1: layout "cover" (Capa do álbum — captura principal do topo do projeto + visão geral do que a plataforma faz de melhor)
+   - Página 2: layout "overview" (Foto da seção seguinte + descrição detalhada da proposta e da experiência oferecida)
+   - Página 3: layout "highlights" (Foto de seção/recurso + descrição da tela + "highlights" com 3 grandes diferenciais do que a plataforma tem de melhor)
+   - Página 4: layout "gallery" (Foto em destaque do projeto + legenda detalhada + análise do produto/serviço exibido)
+   - Página 5: layout "metrics" (Foto de tela/seção + descrição da imagem + "metrics" com 3 fatos, números ou especificações reais visíveis no projeto)
+   - Página 6: layout "cta" (Foto final do projeto + síntese do que a plataforma tem de melhor e convite para acessar o link)
+2. Em TODAS as páginas, escolha o "imageIndex" correspondente do catálogo (evite repetir a mesma foto quando houver várias capturas diferentes) e preencha "imageCaption" descrevendo diretamente o que aparece nessa foto do projeto.
+3. No campo "body" e "subtitle" de cada página, conecte a captura exibida ao que o projeto/plataforma oferece de melhor, sem inventar dados falsos.
+4. Nunca use emojis, prefixos técnicos (como "// 01") ou texto todo em maiúsculas nos títulos.`;
+
+const DEFAULT_GEMINI_ARCHITECTURE: RuntimeGeminiArchitecture = {
+  primaryModel: 'gemini-4-hydrogen',
+  fallbackModel: 'gemini-3.5-flash-lite',
+  systemInstruction:
+    'Você cria álbuns de apresentação editoriais em português do Brasil em formato JSON estruturado, descrevendo cada foto do site e destacando o que a plataforma tem de melhor.',
+  promptTemplate: DEFAULT_PROMPT_TEMPLATE,
+  slideLayouts: [
+    'cover: Capa + foto principal e proposta de valor',
+    'overview: Visão geral + descrição da foto e experiência',
+    'highlights: 3 diferenciais que a plataforma tem de melhor + foto',
+    'gallery: Vitrine visual + análise da imagem',
+    'metrics: 3 especificações ou dados reais + foto',
+    'cta: Encerramento + foto e link oficial',
+  ],
+  defaultStyle: 'editorial',
+  slideCount: 6,
+  enableUrlContextFallback: true,
+  enableRetryFallback: true,
+  apiEndpointPath: '/api/v1/generate-album',
+};
+
+let runtimeArchitecture: RuntimeGeminiArchitecture = { ...DEFAULT_GEMINI_ARCHITECTURE };
+const runtimeApiKeys = new Map<string, RuntimeApiKey>();
+const pendingLogs: ServerConnectionLog[] = [];
+const liveLogsHistory: ServerConnectionLog[] = [];
+
+function recordServerLog(entry: Omit<ServerConnectionLog, 'id' | 'timestampIso'>): ServerConnectionLog {
+  const full: ServerConnectionLog = {
+    ...entry,
+    id: `log_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+    timestampIso: new Date().toISOString(),
+  };
+  pendingLogs.push(full);
+  if (pendingLogs.length > 150) pendingLogs.shift();
+  liveLogsHistory.unshift(full);
+  if (liveLogsHistory.length > 80) liveLogsHistory.pop();
+  return full;
+}
+
+function getFirebaseWebApiKey(): string | null {
+  try {
+    const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { apiKey?: string };
+      return parsed.apiKey || null;
+    }
+  } catch {
+    // Ignore missing config
+  }
+  return null;
+}
+
+function getSigningSecret(): string {
+  return process.env.FOLIO_API_SECRET || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || FALLBACK_SIGNING_SECRET;
+}
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+function signApiKeyId(keyId: string): string {
+  return crypto.createHmac('sha256', getSigningSecret()).update(keyId).digest('hex').slice(0, 28);
+}
+
+function extractBearerOrApiKey(req: express.Request): string | null {
+  const headerKey = req.header('x-api-key')?.trim();
+  if (headerKey) return headerKey;
+  const auth = req.header('authorization')?.trim();
+  if (auth && /^Bearer\s+/i.test(auth)) {
+    return auth.replace(/^Bearer\s+/i, '').trim();
+  }
+  return null;
+}
+
+async function verifyFirebaseAdmin(req: express.Request): Promise<{ uid: string; email: string } | null> {
+  const authHeader = req.header('authorization')?.trim();
+  if (!authHeader || !/^Bearer\s+/i.test(authHeader)) return null;
+  const idToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+  const apiKey = getFirebaseWebApiKey();
+  if (!apiKey || !idToken) return null;
+
+  try {
+    const resp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+    };
+    const user = data.users?.[0];
+    if (!user?.localId || !user.email || !user.emailVerified) return null;
+    if (user.email.toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) return null;
+    return { uid: user.localId, email: user.email };
+  } catch {
+    return null;
+  }
+}
+
+function validatePublicApiKey(token: string | null): {
+  valid: boolean;
+  keyName: string;
+  keyPrefix: string;
+  scope: 'full' | 'read-only';
+  keyId?: string;
+} {
+  if (!token) {
+    return { valid: false, keyName: 'Sem chave', keyPrefix: '-', scope: 'read-only' };
+  }
+
+  const envMaster = process.env.FOLIO_API_KEY?.trim();
+  if (envMaster) {
+    const a = Buffer.from(token);
+    const b = Buffer.from(envMaster);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      return {
+        valid: true,
+        keyName: 'FOLIO_API_KEY (Variável de Ambiente)',
+        keyPrefix: `${token.slice(0, 12)}...`,
+        scope: 'full',
+      };
+    }
+  }
+
+  const tokenHash = sha256Hex(token);
+  for (const record of runtimeApiKeys.values()) {
+    if (record.keyHash === tokenHash) {
+      if (!record.active) {
+        return {
+          valid: false,
+          keyName: record.name,
+          keyPrefix: record.keyPrefix,
+          scope: record.scope,
+          keyId: record.id,
+        };
+      }
+      return {
+        valid: true,
+        keyName: record.name,
+        keyPrefix: record.keyPrefix,
+        scope: record.scope,
+        keyId: record.id,
+      };
+    }
+  }
+
+  const match = token.match(/^flio_live_(key_[a-f0-9]+)_([a-f0-9]{28})$/);
+  if (match) {
+    const [, keyId, providedSig] = match;
+    const expectedSig = signApiKeyId(keyId);
+    if (
+      providedSig.length === expectedSig.length &&
+      crypto.timingSafeEqual(Buffer.from(providedSig), Buffer.from(expectedSig))
+    ) {
+      const existing = runtimeApiKeys.get(keyId);
+      if (existing && !existing.active) {
+        return {
+          valid: false,
+          keyName: existing.name,
+          keyPrefix: existing.keyPrefix,
+          scope: existing.scope,
+          keyId,
+        };
+      }
+      return {
+        valid: true,
+        keyName: existing?.name || 'Chave Fólio Assinada',
+        keyPrefix: `${token.slice(0, 18)}...`,
+        scope: existing?.scope || 'full',
+        keyId,
+      };
+    }
+  }
+
+  return {
+    valid: false,
+    keyName: 'Chave inválida',
+    keyPrefix: token.slice(0, 14),
+    scope: 'read-only',
+  };
+}
 
 function getGeminiApiKey(): string | undefined {
   return process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
@@ -25,6 +289,68 @@ function getAiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function isTransientAiError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('500') ||
+    msg.includes('INTERNAL') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('429')
+  );
+}
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  contents: string,
+  config: Record<string, unknown>,
+  arch: RuntimeGeminiArchitecture
+): Promise<{ response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>; modelUsed: string }> {
+  const plan: Array<{ model: string; retries: number }> = arch.enableRetryFallback
+    ? [
+        { model: arch.primaryModel || 'gemini-4-hydrogen', retries: 1 },
+        { model: arch.fallbackModel || 'gemini-3.5-flash-lite', retries: 2 },
+      ]
+    : [{ model: arch.primaryModel || 'gemini-4-hydrogen', retries: 1 }];
+  let lastError: unknown;
+
+  for (const step of plan) {
+    for (let attempt = 0; attempt < step.retries; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model: step.model,
+          contents,
+          config,
+        });
+        return { response, modelUsed: step.model };
+      } catch (err) {
+        lastError = err;
+        if (!isTransientAiError(err)) {
+          throw err;
+        }
+        await sleep(350 * (attempt + 1));
+      }
+    }
+  }
+
+  throw lastError;
+}
+
+function parseModelJson<T>(raw: string): T {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned) as T;
 }
 
 function isPrivateIp(ip: string): boolean {
@@ -128,7 +454,413 @@ function isLikelyUsefulImage(urlStr: string): boolean {
 
 function toProxiedImageUrl(rawImageUrl: string | undefined): string | undefined {
   if (!rawImageUrl) return undefined;
+  if (rawImageUrl.startsWith('/api/screenshot/')) return rawImageUrl;
   return `/api/image-proxy?url=${encodeURIComponent(rawImageUrl)}`;
+}
+
+const screenshotStore = new Map<string, { buffer: Buffer; createdAt: number }>();
+
+function saveScreenshotBuffer(buffer: Buffer): string {
+  const id = `cap_${crypto.randomBytes(8).toString('hex')}`;
+  screenshotStore.set(id, { buffer, createdAt: Date.now() });
+  if (screenshotStore.size > 150) {
+    const oldestKey = screenshotStore.keys().next().value;
+    if (oldestKey) screenshotStore.delete(oldestKey);
+  }
+  return `/api/screenshot/${id}`;
+}
+
+function findChromiumExecutable(): string | null {
+  const candidates: string[] = [];
+  if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
+    candidates.push(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH);
+  }
+  candidates.push('/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell');
+
+  const roots = ['/ms-playwright', '/root/.cache/ms-playwright'];
+  for (const root of roots) {
+    try {
+      if (!fs.existsSync(root)) continue;
+      for (const entry of fs.readdirSync(root)) {
+        candidates.push(path.join(root, entry, 'chrome-headless-shell-linux64', 'chrome-headless-shell'));
+        candidates.push(path.join(root, entry, 'chrome-linux', 'chrome'));
+      }
+    } catch {
+      // Ignore unreadable directory
+    }
+  }
+
+  for (const candidate of candidates) {
+    try {
+      if (candidate && fs.existsSync(candidate)) {
+        return candidate;
+      }
+    } catch {
+      // Ignore check error
+    }
+  }
+  return null;
+}
+
+function isBlockedBrowserHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  if (
+    h === 'localhost' ||
+    h === '0.0.0.0' ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal')
+  ) {
+    return true;
+  }
+  if (net.isIP(h)) {
+    return isPrivateIp(h);
+  }
+  return false;
+}
+
+interface BrowserCaptureResult {
+  screenshots: ExtractedImageMeta[];
+  finalUrl: string;
+  title: string;
+  siteName: string;
+  description: string;
+  themeColor: string;
+  headings: string[];
+  paragraphs: string[];
+  listItems: string[];
+  rawTextLength: number;
+}
+
+async function captureProjectWithBrowser(
+  targetUrl: URL,
+  desiredCount = 6
+): Promise<BrowserCaptureResult & { captureError?: string }> {
+  const executablePath = findChromiumExecutable();
+  if (!executablePath) {
+    return {
+      screenshots: [],
+      finalUrl: targetUrl.toString(),
+      title: '',
+      siteName: '',
+      description: '',
+      themeColor: '#2563EB',
+      headings: [],
+      paragraphs: [],
+      listItems: [],
+      rawTextLength: 0,
+      captureError: 'Chromium executable not found',
+    };
+  }
+
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+  try {
+    browser = await chromium.launch({
+      executablePath,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+      ],
+    });
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      deviceScaleFactor: 1,
+      locale: 'pt-BR',
+      userAgent:
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    });
+
+    const page = await context.newPage();
+    await page.addInitScript('window.__name = window.__name || function(t) { return t; };');
+
+    await page.route('**/*', (route) => {
+      const req = route.request();
+      const reqUrl = req.url();
+      const resourceType = req.resourceType();
+      if (resourceType === 'media') {
+        route.abort().catch(() => {});
+        return;
+      }
+      if (reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
+        route.continue().catch(() => {});
+        return;
+      }
+      try {
+        const parsed = new URL(reqUrl);
+        if (
+          (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+          isBlockedBrowserHost(parsed.hostname)
+        ) {
+          route.abort().catch(() => {});
+          return;
+        }
+      } catch {
+        route.abort().catch(() => {});
+        return;
+      }
+      route.continue().catch(() => {});
+    });
+
+    await page.goto(targetUrl.toString(), {
+      waitUntil: 'domcontentloaded',
+      timeout: 15000,
+    });
+
+    await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {});
+    await page
+      .evaluate(async () => {
+        if (document.fonts && document.fonts.ready) {
+          await Promise.race([
+            document.fonts.ready,
+            new Promise((r) => setTimeout(r, 1200)),
+          ]);
+        }
+      })
+      .catch(() => {});
+    await sleep(450);
+
+    const currentUrl = page.url();
+    await validatePublicUrl(currentUrl);
+
+    // Hide intrusive cookie consent overlays if present without hiding real UI
+    await page
+      .evaluate(() => {
+        const selectors = [
+          '#onetrust-banner-sdk',
+          '#CybotCookiebotDialog',
+          '[id*="cookie-banner"]',
+          '[class*="cookie-banner"]',
+          '[aria-label*="cookie" i]',
+        ];
+        for (const sel of selectors) {
+          document.querySelectorAll(sel).forEach((el) => {
+            (el as HTMLElement).style.setProperty('display', 'none', 'important');
+          });
+        }
+      })
+      .catch(() => {});
+
+    const domMeta = await page.evaluate(() => {
+      const title =
+        (document.querySelector('meta[property="og:title"]')?.getAttribute('content') || '').replace(/\s+/g, ' ').trim() ||
+        (document.title || '').replace(/\s+/g, ' ').trim() ||
+        window.location.hostname.replace(/^www\./, '');
+      const siteName =
+        (document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') || '').replace(/\s+/g, ' ').trim() ||
+        window.location.hostname.replace(/^www\./, '');
+      const description =
+        (document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '').replace(/\s+/g, ' ').trim() ||
+        (document.querySelector('meta[name="description"]')?.getAttribute('content') || '').replace(/\s+/g, ' ').trim() ||
+        '';
+      const themeColor =
+        (document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '').replace(/\s+/g, ' ').trim() ||
+        '#2563EB';
+
+      const headingSet = new Set<string>();
+      document.querySelectorAll('h1, h2, h3').forEach((el) => {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (t.length >= 4 && t.length <= 180) headingSet.add(t);
+      });
+
+      const paragraphSet = new Set<string>();
+      document.querySelectorAll('p').forEach((el) => {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (t.length >= 24 && t.length <= 450) paragraphSet.add(t);
+      });
+
+      const listSet = new Set<string>();
+      document.querySelectorAll('main li, section li, ul li').forEach((el) => {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (t.length >= 12 && t.length <= 200) listSet.add(t);
+      });
+
+      const origin = window.location.origin;
+      const navSet = new Set<string>();
+      document.querySelectorAll('header a[href], nav a[href], main a[href]').forEach((el) => {
+        const href = el.getAttribute('href') || '';
+        if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) return;
+        try {
+          const u = new URL(href, origin);
+          if (
+            u.origin === origin &&
+            u.pathname !== window.location.pathname &&
+            !/login|signin|signup|auth|logout|privacy|terms|cookies/i.test(u.pathname)
+          ) {
+            navSet.add(u.toString());
+          }
+        } catch {
+          // Ignore malformed href
+        }
+      });
+
+      return {
+        title,
+        siteName,
+        description,
+        themeColor,
+        headings: Array.from(headingSet).slice(0, 20),
+        paragraphs: Array.from(paragraphSet).slice(0, 20),
+        listItems: Array.from(listSet).slice(0, 20),
+        scrollHeight: document.documentElement.scrollHeight || document.body.scrollHeight || 720,
+        navLinks: Array.from(navSet).slice(0, 4),
+      };
+    });
+
+    const screenshots: ExtractedImageMeta[] = [];
+    const seenHashes = new Set<string>();
+    const targetCount = Math.min(8, Math.max(2, desiredCount));
+
+    const maxScroll = Math.max(0, domMeta.scrollHeight - 720);
+    const scrollStops =
+      maxScroll < 250
+        ? [0]
+        : Array.from({ length: targetCount }, (_, idx) =>
+            Math.round((maxScroll * idx) / Math.max(1, targetCount - 1))
+          );
+
+    const uniqueStops = Array.from(new Set(scrollStops));
+
+    for (let i = 0; i < uniqueStops.length && screenshots.length < targetCount; i++) {
+      const y = uniqueStops[i];
+      await page.evaluate((scrollY) => window.scrollTo({ top: scrollY, behavior: 'instant' as ScrollBehavior }), y);
+      await sleep(280);
+
+      const viewportInfo = await page.evaluate(() => {
+        const visibleHeadings: string[] = [];
+        document.querySelectorAll('h1, h2, h3').forEach((el) => {
+          const rect = el.getBoundingClientRect();
+          if (rect.bottom > 40 && rect.top < 660 && rect.height > 0) {
+            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (t.length >= 3) visibleHeadings.push(t);
+          }
+        });
+        const visibleTexts: string[] = [];
+        document.querySelectorAll('p, li').forEach((el) => {
+          const rect = el.getBoundingClientRect();
+          if (rect.bottom > 40 && rect.top < 680 && rect.height > 0) {
+            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (t.length >= 18) visibleTexts.push(t);
+          }
+        });
+        return {
+          heading: visibleHeadings[0] || '',
+          snippet: visibleTexts.slice(0, 2).join(' — ').slice(0, 240),
+        };
+      });
+
+      const buffer = await page.screenshot({
+        type: 'jpeg',
+        quality: 84,
+        animations: 'disabled',
+        timeout: 6000,
+      });
+      const hash = sha256Hex(buffer.toString('base64'));
+      if (seenHashes.has(hash)) continue;
+      seenHashes.add(hash);
+
+      const shotUrl = saveScreenshotBuffer(buffer);
+      const sectionName =
+        i === 0
+          ? 'Topo / Tela inicial do projeto'
+          : i === uniqueStops.length - 1
+            ? 'Rodapé / Chamada final do projeto'
+            : `Seção ${i + 1} do projeto`;
+
+      screenshots.push({
+        url: shotUrl,
+        alt: viewportInfo.heading
+          ? `Captura real do projeto (${sectionName}): ${viewportInfo.heading}`
+          : `Captura real do projeto — ${sectionName}`,
+        context:
+          [viewportInfo.heading, viewportInfo.snippet].filter(Boolean).join(' · ') ||
+          `${sectionName} de ${domMeta.siteName}`,
+      });
+    }
+
+    // If the main page was single-screen (few scroll stops), capture internal pages of the project too!
+    if (screenshots.length < targetCount && domMeta.navLinks.length > 0) {
+      for (const subUrl of domMeta.navLinks) {
+        if (screenshots.length >= targetCount) break;
+        try {
+          await validatePublicUrl(subUrl);
+          await page.goto(subUrl, { waitUntil: 'domcontentloaded', timeout: 7500 });
+          await page.waitForLoadState('networkidle', { timeout: 1500 }).catch(() => {});
+          await sleep(350);
+
+          const subInfo = await page.evaluate(() => {
+            const heading =
+              (document.querySelector('h1, h2')?.textContent || '').replace(/\s+/g, ' ').trim() ||
+              (document.title || '').replace(/\s+/g, ' ').trim();
+            const snippet = (document.querySelector('main p, section p, p')?.textContent || '')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 220);
+            return { heading, snippet, path: window.location.pathname };
+          });
+
+          const buffer = await page.screenshot({
+            type: 'jpeg',
+            quality: 84,
+            animations: 'disabled',
+            timeout: 6000,
+          });
+          const hash = sha256Hex(buffer.toString('base64'));
+          if (seenHashes.has(hash)) continue;
+          seenHashes.add(hash);
+
+          const shotUrl = saveScreenshotBuffer(buffer);
+          screenshots.push({
+            url: shotUrl,
+            alt: `Captura real da página ${subInfo.path}: ${subInfo.heading}`,
+            context: [subInfo.heading, subInfo.snippet].filter(Boolean).join(' · '),
+          });
+        } catch {
+          // Skip failing subpage
+        }
+      }
+    }
+
+    const rawTextLength =
+      domMeta.title.length +
+      domMeta.description.length +
+      domMeta.headings.join(' ').length +
+      domMeta.paragraphs.join(' ').length;
+
+    return {
+      screenshots,
+      finalUrl: currentUrl,
+      title: domMeta.title,
+      siteName: domMeta.siteName,
+      description: domMeta.description,
+      themeColor: /^#[0-9a-fA-F]{6}$/.test(domMeta.themeColor) ? domMeta.themeColor : '#2563EB',
+      headings: domMeta.headings,
+      paragraphs: domMeta.paragraphs,
+      listItems: domMeta.listItems,
+      rawTextLength,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn('Browser capture warning:', msg);
+    return {
+      screenshots: [],
+      finalUrl: targetUrl.toString(),
+      title: '',
+      siteName: '',
+      description: '',
+      themeColor: '#2563EB',
+      headings: [],
+      paragraphs: [],
+      listItems: [],
+      rawTextLength: 0,
+      captureError: msg.slice(0, 220),
+    };
+  } finally {
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
+  }
 }
 
 interface ExtractedImageMeta {
@@ -425,7 +1157,26 @@ function sanitizeHexColor(color: string | undefined, fallback = '#2563EB'): stri
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
+
+  app.get('/api/screenshot/:id', (req, res) => {
+    const id = String(req.params.id || '');
+    if (!/^cap_[a-f0-9]{16}$/.test(id)) {
+      res.status(400).end();
+      return;
+    }
+    const entry = screenshotStore.get(id);
+    if (!entry) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(entry.buffer);
+  });
 
   app.get('/api/image-proxy', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
@@ -483,21 +1234,48 @@ async function startServer() {
     }
   });
 
-  app.post('/api/generate-album', async (req, res) => {
+  async function handleGenerateAlbum(
+    req: express.Request,
+    res: express.Response,
+    meta: {
+      source: 'plataforma-interna' | 'api-externa';
+      endpoint: string;
+      keyName: string;
+      keyPrefix: string;
+    }
+  ) {
+    const startedAt = Date.now();
+    const clientOrigin = String(req.header('origin') || req.header('referer') || req.ip || 'direto').slice(0, 180);
+
     if (!getGeminiApiKey()) {
-      res.status(500).json({
-        error:
-          'Chave GEMINI_API_KEY não configurada no servidor. Adicione GEMINI_API_KEY nas variáveis de ambiente (Environment) do seu servidor ou em Settings > Secrets.',
+      const errMessage =
+        'Chave GEMINI_API_KEY não configurada no servidor. Adicione GEMINI_API_KEY nas variáveis de ambiente (Environment) do seu servidor ou em Settings > Secrets.';
+      recordServerLog({
+        endpoint: meta.endpoint,
+        method: 'POST',
+        source: meta.source,
+        keyName: meta.keyName,
+        keyPrefix: meta.keyPrefix,
+        targetUrl: String(req.body?.url || '').slice(0, 480),
+        style: String(req.body?.style || runtimeArchitecture.defaultStyle),
+        modelUsed: runtimeArchitecture.primaryModel,
+        status: 'error',
+        httpStatus: 500,
+        durationMs: Date.now() - startedAt,
+        clientOrigin,
+        errorMessage: errMessage.slice(0, 280),
       });
+      res.status(500).json({ error: errMessage });
       return;
     }
 
     const ai = getAiClient();
+    const arch = runtimeArchitecture;
 
     const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
     const style = ['editorial', 'executivo', 'visual'].includes(req.body?.style)
-      ? String(req.body.style)
-      : 'editorial';
+      ? (String(req.body.style) as 'editorial' | 'executivo' | 'visual')
+      : arch.defaultStyle;
 
     if (!rawUrl.trim()) {
       res.status(400).json({ error: 'Cole o link de um site válido para gerar o álbum.' });
@@ -508,106 +1286,166 @@ async function startServer() {
     try {
       validUrl = await validatePublicUrl(rawUrl);
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Link inválido.',
+      const errMsg = err instanceof Error ? err.message : 'Link inválido.';
+      recordServerLog({
+        endpoint: meta.endpoint,
+        method: 'POST',
+        source: meta.source,
+        keyName: meta.keyName,
+        keyPrefix: meta.keyPrefix,
+        targetUrl: rawUrl.slice(0, 480),
+        style,
+        modelUsed: arch.primaryModel,
+        status: 'error',
+        httpStatus: 400,
+        durationMs: Date.now() - startedAt,
+        clientOrigin,
+        errorMessage: errMsg.slice(0, 280),
       });
+      res.status(400).json({ error: errMsg });
       return;
     }
 
+    let usedModel = arch.primaryModel;
+
     try {
-      const scraped = await scrapeWebsite(validUrl);
-      const domain = scraped?.domain || validUrl.hostname.replace(/^www\./, '');
+      const [scrapedHtml, browserCapture] = await Promise.all([
+        scrapeWebsite(validUrl),
+        captureProjectWithBrowser(validUrl, arch.slideCount || 6),
+      ]);
+
+      const finalUrl = browserCapture?.finalUrl || scrapedHtml?.finalUrl || validUrl.toString();
+      const domain = scrapedHtml?.domain || validUrl.hostname.replace(/^www\./, '');
       const styleGuide = getStyleInstruction(style);
 
+      const mergedHeadings = Array.from(
+        new Set([...(browserCapture?.headings || []), ...(scrapedHtml?.headings || [])])
+      ).slice(0, 26);
+      const mergedParagraphs = Array.from(
+        new Set([...(browserCapture?.paragraphs || []), ...(scrapedHtml?.paragraphs || [])])
+      ).slice(0, 26);
+      const mergedListItems = Array.from(
+        new Set([...(browserCapture?.listItems || []), ...(scrapedHtml?.listItems || [])])
+      ).slice(0, 24);
+      const mergedTextLen = Math.max(
+        scrapedHtml?.rawTextLength || 0,
+        browserCapture?.rawTextLength || 0
+      );
+
       let urlContextSummary = '';
-      if (!scraped || scraped.rawTextLength < 180) {
+      if (arch.enableUrlContextFallback && mergedTextLen < 180) {
         try {
-          const contextResp = await ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
-            contents: `Acesse e analise o site ${validUrl.toString()}. Extraia informações reais e detalhadas sobre: nome da marca/projeto, proposta principal, produtos/serviços oferecidos, diferenciais, público-alvo, dados ou especificações visíveis e chamada para ação. Responda em português de forma factual e estruturada.`,
-            config: {
+          const contextResp = await generateWithFallback(
+            ai,
+            `Acesse e analise o site ${validUrl.toString()}. Extraia informações reais e detalhadas sobre: nome da marca/projeto, proposta principal, produtos/serviços oferecidos, diferenciais, público-alvo, dados ou especificações visíveis e chamada para ação. Responda em português de forma factual e estruturada.`,
+            {
               tools: [{ urlContext: {} }],
             },
-          });
-          urlContextSummary = contextResp.text || '';
+            arch
+          );
+          urlContextSummary = contextResp.response.text || '';
+          usedModel = contextResp.modelUsed;
         } catch (ctxErr) {
           console.warn('urlContext fallback warning:', ctxErr);
         }
       }
 
-      if ((!scraped || scraped.rawTextLength < 80) && !urlContextSummary.trim()) {
-        res.status(422).json({
-          error:
-            'Não foi possível acessar o conteúdo desse site (bloqueio de servidor ou página indisponível). Tente outro link público.',
+      if (mergedTextLen < 80 && !urlContextSummary.trim() && (!browserCapture || browserCapture.screenshots.length === 0)) {
+        const errMsg =
+          'Não foi possível acessar o conteúdo desse site (bloqueio de servidor ou página indisponível). Tente outro link público.';
+        recordServerLog({
+          endpoint: meta.endpoint,
+          method: 'POST',
+          source: meta.source,
+          keyName: meta.keyName,
+          keyPrefix: meta.keyPrefix,
+          targetUrl: validUrl.toString().slice(0, 480),
+          style,
+          modelUsed: usedModel,
+          status: 'error',
+          httpStatus: 422,
+          durationMs: Date.now() - startedAt,
+          clientOrigin,
+          errorMessage: errMsg.slice(0, 280),
         });
+        res.status(422).json({ error: errMsg });
         return;
       }
 
-      const imageCatalog = (scraped?.images || [])
+      // Prioritize real captured screenshots of the project, then append extracted site images (or external fallback if Chromium wasn't available)
+      const combinedRawImages: ExtractedImageMeta[] = [
+        ...(browserCapture?.screenshots || []),
+        ...(scrapedHtml?.images || []),
+      ];
+
+      if (combinedRawImages.length === 0) {
+        combinedRawImages.push({
+          url: `https://image.thum.io/get/width/1280/crop/720/noanimate/${finalUrl}`,
+          alt: `Captura externa do projeto ${domain}`,
+          context: `Visualização da página inicial de ${domain}`,
+        });
+      }
+
+      const imageCatalog = combinedRawImages
+        .slice(0, 14)
         .map(
           (img, idx) =>
-            `[${idx}] URL: ${img.url} | Descrição alt: ${img.alt} | Contexto na página: ${img.context}`
+            `[${idx}] Origem: ${img.url.startsWith('/api/screenshot/') ? 'Captura real tirada da tela do projeto' : 'Imagem extraída da página'} | Descrição: ${img.alt} | Contexto visível: ${img.context}`
         )
         .join('\n');
 
-      const prompt = `Você é um diretor de criação editorial especializado em criar álbuns de apresentação de alto nível a partir de websites.
-Crie um álbum de apresentação completo em PORTUGUÊS (Brasil) para o site abaixo.
+      const contentSections = [
+        mergedHeadings.length > 0
+          ? `Títulos e seções encontradas no projeto:\n- ${mergedHeadings.join('\n- ')}`
+          : '',
+        mergedParagraphs.length > 0
+          ? `Trechos de conteúdo extraídos do projeto:\n- ${mergedParagraphs.join('\n- ')}`
+          : '',
+        mergedListItems.length > 0
+          ? `Itens e recursos listados no projeto:\n- ${mergedListItems.join('\n- ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
 
-Objetivo principal:
-Cada uma das 6 páginas do álbum deve unir UMA FOTO extraída do site com uma escrita clara e envolvente que:
-1) Descreva o que aquela foto mostra (usando o contexto e texto alternativo da imagem); e
-2) Destaque o que a plataforma/site tem de melhor (seus principais diferenciais, recursos, qualidade e benefícios para o cliente).
+      const siteNameDetected = browserCapture?.siteName || scrapedHtml?.siteName || domain;
+      const pageTitleDetected = browserCapture?.title || scrapedHtml?.title || domain;
+      const descriptionDetected = browserCapture?.description || scrapedHtml?.description || 'Não informada';
+      const themeColorDetected = browserCapture?.themeColor || scrapedHtml?.themeColor || '#2563EB';
 
-${styleGuide}
+      const template = arch.promptTemplate || DEFAULT_PROMPT_TEMPLATE;
+      const prompt = template
+        .replace(/\{\{SLIDE_COUNT\}\}/g, String(arch.slideCount || 6))
+        .replace(/\{\{STYLE_GUIDE\}\}/g, styleGuide)
+        .replace(/\{\{SITE_URL\}\}/g, finalUrl)
+        .replace(/\{\{DOMAIN\}\}/g, domain)
+        .replace(/\{\{SITE_NAME\}\}/g, siteNameDetected)
+        .replace(/\{\{PAGE_TITLE\}\}/g, pageTitleDetected)
+        .replace(/\{\{DESCRIPTION\}\}/g, descriptionDetected)
+        .replace(/\{\{THEME_COLOR\}\}/g, themeColorDetected)
+        .replace(/\{\{CONTENT\}\}/g, contentSections)
+        .replace(/\{\{URL_CONTEXT\}\}/g, urlContextSummary ? `Resumo obtido diretamente da URL:\n${urlContextSummary}` : '')
+        .replace(/\{\{IMAGE_CATALOG\}\}/g, imageCatalog || 'Nenhuma imagem extraída diretamente.');
 
-URL do site: ${scraped?.finalUrl || validUrl.toString()}
-Domínio: ${domain}
-Nome detectado: ${scraped?.siteName || domain}
-Título da página: ${scraped?.title || domain}
-Descrição meta: ${scraped?.description || 'Não informada'}
-Cor tema detectada: ${scraped?.themeColor || '#2563EB'}
-
-${scraped && scraped.headings.length > 0 ? `Títulos e seções encontradas no site:\n- ${scraped.headings.join('\n- ')}` : ''}
-
-${scraped && scraped.paragraphs.length > 0 ? `Trechos de conteúdo extraídos do site:\n- ${scraped.paragraphs.join('\n- ')}` : ''}
-
-${scraped && scraped.listItems.length > 0 ? `Itens e recursos listados no site:\n- ${scraped.listItems.join('\n- ')}` : ''}
-
-${urlContextSummary ? `Resumo obtido diretamente da URL:\n${urlContextSummary}` : ''}
-
-Catálogo de fotos disponíveis do site (distribua imagens diferentes entre as 6 páginas sempre que houver):
-${imageCatalog || 'Nenhuma imagem extraída diretamente.'}
-
-Regras obrigatórias:
-1. Gere EXATAMENTE 6 páginas no array "slides", seguindo rigorosamente esta ordem de layouts:
-   - Página 1: layout "cover" (Capa do álbum — foto principal + visão geral do que a plataforma faz de melhor)
-   - Página 2: layout "overview" (Foto + descrição detalhada da proposta e da experiência oferecida)
-   - Página 3: layout "highlights" (Foto + descrição da imagem + "highlights" com 3 grandes diferenciais do que a plataforma tem de melhor)
-   - Página 4: layout "gallery" (Foto em destaque + legenda detalhada + análise do produto/serviço exibido)
-   - Página 5: layout "metrics" (Foto + descrição da imagem + "metrics" com 3 fatos, números ou especificações reais que comprovam o valor da plataforma)
-   - Página 6: layout "cta" (Foto final + síntese do que a plataforma tem de melhor e convite para conhecer o site)
-2. Em TODAS as 6 páginas, escolha o "imageIndex" correspondente do catálogo (evite repetir a mesma foto se houver várias disponíveis) e preencha "imageCaption" descrevendo diretamente a foto escolhida.
-3. No campo "body" e "subtitle" de cada página, conecte a foto apresentada ao que a plataforma oferece de melhor, sem inventar dados falsos.
-4. Nunca use emojis, prefixos técnicos (como "// 01") ou texto todo em maiúsculas nos títulos.`;
-
-      const aiResponse = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
+      const aiCall = await generateWithFallback(
+        ai,
+        prompt,
+        {
           responseMimeType: 'application/json',
           responseSchema: albumResponseSchema,
-          systemInstruction:
-            'Você cria álbuns de apresentação editoriais em português do Brasil em formato JSON estruturado, descrevendo cada foto do site e destacando o que a plataforma tem de melhor.',
+          systemInstruction: arch.systemInstruction,
         },
-      });
+        arch
+      );
+      usedModel = aiCall.modelUsed;
 
-      const rawJson = (aiResponse.text || '').trim();
+      const rawJson = (aiCall.response.text || '').trim();
       if (!rawJson) {
         res.status(502).json({ error: 'O modelo não retornou conteúdo para o álbum.' });
         return;
       }
 
-      const parsedAlbum = JSON.parse(rawJson) as {
+      const parsedAlbum = parseModelJson<{
         siteName: string;
         tagline: string;
         accentColor: string;
@@ -623,28 +1461,42 @@ Regras obrigatórias:
           imageIndex?: number;
           imageCaption?: string;
         }>;
-      };
+      }>(rawJson);
 
-      const rawImages = scraped?.images || [];
-      const proxiedImages = rawImages
+      const proxiedImages = combinedRawImages
+        .slice(0, 14)
         .map((img) => toProxiedImageUrl(img.url))
         .filter((u): u is string => Boolean(u));
 
-      const coverRaw = scraped?.ogImage || rawImages[0]?.url;
+      const coverRaw = browserCapture?.screenshots[0]?.url || scrapedHtml?.ogImage || combinedRawImages[0]?.url;
       const coverProxied = toProxiedImageUrl(coverRaw);
-      const faviconProxied = toProxiedImageUrl(scraped?.faviconUrl);
-      const accentColor = sanitizeHexColor(parsedAlbum.accentColor || scraped?.themeColor);
+      const faviconProxied = toProxiedImageUrl(scrapedHtml?.faviconUrl);
+      const accentColor = sanitizeHexColor(parsedAlbum.accentColor || themeColorDetected);
 
       const expectedLayouts = ['cover', 'overview', 'highlights', 'gallery', 'metrics', 'cta'] as const;
+      const usedIndices = new Set<number>();
+      const capturedCount = browserCapture?.screenshots.length || 0;
 
-      const slides = parsedAlbum.slides.slice(0, 6).map((slide, idx) => {
-        const layout = expectedLayouts[idx] || 'overview';
-        let assignedImage: string | undefined;
-        if (typeof slide.imageIndex === 'number' && slide.imageIndex >= 0 && proxiedImages[slide.imageIndex]) {
-          assignedImage = proxiedImages[slide.imageIndex];
+      const slides = parsedAlbum.slides.slice(0, arch.slideCount || 6).map((slide, idx) => {
+        const layout = expectedLayouts[idx % expectedLayouts.length] || 'overview';
+        let chosenIndex: number | null = null;
+
+        if (
+          typeof slide.imageIndex === 'number' &&
+          slide.imageIndex >= 0 &&
+          proxiedImages[slide.imageIndex] &&
+          (!usedIndices.has(slide.imageIndex) || usedIndices.size >= capturedCount)
+        ) {
+          chosenIndex = slide.imageIndex;
         } else if (proxiedImages.length > 0) {
-          assignedImage = proxiedImages[idx % proxiedImages.length];
+          const nextUnused = proxiedImages.findIndex((_, i) => !usedIndices.has(i));
+          chosenIndex = nextUnused >= 0 ? nextUnused : idx % proxiedImages.length;
         }
+
+        if (chosenIndex !== null) {
+          usedIndices.add(chosenIndex);
+        }
+        const assignedImage = chosenIndex !== null ? proxiedImages[chosenIndex] : undefined;
 
         return {
           id: `slide-${idx + 1}`,
@@ -662,12 +1514,28 @@ Regras obrigatórias:
         };
       });
 
+      const logEntry = recordServerLog({
+        endpoint: meta.endpoint,
+        method: 'POST',
+        source: meta.source,
+        keyName: meta.keyName,
+        keyPrefix: meta.keyPrefix,
+        targetUrl: finalUrl.slice(0, 480),
+        style,
+        modelUsed: usedModel,
+        status: 'success',
+        httpStatus: 200,
+        durationMs: Date.now() - startedAt,
+        clientOrigin,
+        errorMessage: '',
+      });
+
       res.json({
         id: `album-${Date.now()}`,
-        siteName: parsedAlbum.siteName || scraped?.siteName || domain,
+        siteName: parsedAlbum.siteName || siteNameDetected,
         domain,
-        sourceUrl: scraped?.finalUrl || validUrl.toString(),
-        tagline: parsedAlbum.tagline || scraped?.description || `Apresentação de ${domain}`,
+        sourceUrl: finalUrl,
+        tagline: parsedAlbum.tagline || descriptionDetected || `Apresentação de ${domain}`,
         style,
         accentColor,
         coverImage: coverProxied,
@@ -675,32 +1543,266 @@ Regras obrigatórias:
         extractedImages: proxiedImages,
         createdAt: new Date().toISOString(),
         slides,
+        apiMeta: {
+          modelUsed: usedModel,
+          durationMs: logEntry.durationMs,
+          endpoint: meta.endpoint,
+          logId: logEntry.id,
+          screenshotsCaptured: browserCapture?.screenshots.length || 0,
+        },
       });
     } catch (err) {
       console.error('Error generating album:', err);
       const message = err instanceof Error ? err.message : 'Erro interno ao gerar o álbum.';
+      let status = 500;
+      let userError = 'Não foi possível gerar o álbum para este link agora. Tente novamente em instantes.';
+
       if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
-        res.status(403).json({
-          error: 'Chave da API Gemini inválida ou sem permissão. Verifique em Settings > Secrets.',
-        });
-        return;
+        status = 403;
+        userError = 'Chave da API Gemini inválida ou sem permissão. Verifique em Settings > Secrets ou nas variáveis do servidor.';
+      } else if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
+        status = 429;
+        userError = 'Limite de requisições atingido no momento. Aguarde alguns segundos e tente novamente.';
+      } else if (message.includes('503') || message.includes('UNAVAILABLE') || message.includes('high demand')) {
+        status = 503;
+        userError = 'Os servidores de IA estão com alta demanda temporária agora. Aguarde alguns segundos e tente novamente.';
       }
-      if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
-        res.status(429).json({
-          error: 'Limite de requisições atingido no momento. Aguarde alguns segundos e tente novamente.',
-        });
-        return;
-      }
-      res.status(500).json({
-        error: 'Não foi possível gerar o álbum para este link agora. Tente novamente em instantes.',
+
+      recordServerLog({
+        endpoint: meta.endpoint,
+        method: 'POST',
+        source: meta.source,
+        keyName: meta.keyName,
+        keyPrefix: meta.keyPrefix,
+        targetUrl: validUrl.toString().slice(0, 480),
+        style,
+        modelUsed: usedModel,
+        status: 'error',
+        httpStatus: status,
+        durationMs: Date.now() - startedAt,
+        clientOrigin,
+        errorMessage: userError.slice(0, 280),
       });
+
+      res.status(status).json({ error: userError });
     }
+  }
+
+  // Internal platform endpoint
+  app.post('/api/generate-album', async (req, res) => {
+    await handleGenerateAlbum(req, res, {
+      source: 'plataforma-interna',
+      endpoint: '/api/generate-album',
+      keyName: 'Plataforma Fólio',
+      keyPrefix: 'interno',
+    });
+  });
+
+  // Public & External API endpoint powered by the database-backed Gemini architecture
+  app.post('/api/v1/generate-album', async (req, res) => {
+    const token = extractBearerOrApiKey(req);
+    const authCheck = validatePublicApiKey(token);
+    const clientOrigin = String(req.header('origin') || req.header('referer') || req.ip || 'direto').slice(0, 180);
+
+    if (!authCheck.valid) {
+      recordServerLog({
+        endpoint: '/api/v1/generate-album',
+        method: 'POST',
+        source: 'api-externa',
+        keyName: authCheck.keyName,
+        keyPrefix: authCheck.keyPrefix,
+        targetUrl: String(req.body?.url || '').slice(0, 480),
+        style: String(req.body?.style || runtimeArchitecture.defaultStyle),
+        modelUsed: runtimeArchitecture.primaryModel,
+        status: 'unauthorized',
+        httpStatus: 401,
+        durationMs: 0,
+        clientOrigin,
+        errorMessage: 'Chave da API Fólio ausente, inválida ou desativada.',
+      });
+      res.status(401).json({
+        error: 'Não autorizado. Envie sua chave válida no header "x-api-key" ou "Authorization: Bearer <CHAVE>".',
+      });
+      return;
+    }
+
+    if (authCheck.scope === 'read-only') {
+      res.status(403).json({
+        error: 'Esta chave possui permissão somente leitura (read-only) e não pode gerar álbuns.',
+      });
+      return;
+    }
+
+    await handleGenerateAlbum(req, res, {
+      source: 'api-externa',
+      endpoint: '/api/v1/generate-album',
+      keyName: authCheck.keyName,
+      keyPrefix: authCheck.keyPrefix,
+    });
+  });
+
+  app.get('/api/v1/architecture', (req, res) => {
+    const token = extractBearerOrApiKey(req);
+    const authCheck = validatePublicApiKey(token);
+    const clientOrigin = String(req.header('origin') || req.header('referer') || req.ip || 'direto').slice(0, 180);
+
+    if (!authCheck.valid) {
+      recordServerLog({
+        endpoint: '/api/v1/architecture',
+        method: 'GET',
+        source: 'api-externa',
+        keyName: authCheck.keyName,
+        keyPrefix: authCheck.keyPrefix,
+        targetUrl: '-',
+        style: '-',
+        modelUsed: runtimeArchitecture.primaryModel,
+        status: 'unauthorized',
+        httpStatus: 401,
+        durationMs: 0,
+        clientOrigin,
+        errorMessage: 'Chave da API inválida.',
+      });
+      res.status(401).json({ error: 'Chave da API inválida ou ausente.' });
+      return;
+    }
+
+    recordServerLog({
+      endpoint: '/api/v1/architecture',
+      method: 'GET',
+      source: 'api-externa',
+      keyName: authCheck.keyName,
+      keyPrefix: authCheck.keyPrefix,
+      targetUrl: '-',
+      style: runtimeArchitecture.defaultStyle,
+      modelUsed: runtimeArchitecture.primaryModel,
+      status: 'success',
+      httpStatus: 200,
+      durationMs: 1,
+      clientOrigin,
+      errorMessage: '',
+    });
+
+    res.json({
+      architecture: runtimeArchitecture,
+      responseSchema: albumResponseSchema,
+    });
+  });
+
+  // Admin management routes (verified via Firebase ID token)
+  app.get('/api/admin/default-architecture', async (req, res) => {
+    const admin = await verifyFirebaseAdmin(req);
+    if (!admin) {
+      res.status(401).json({ error: 'Acesso restrito ao administrador autenticado.' });
+      return;
+    }
+    res.json({ architecture: DEFAULT_GEMINI_ARCHITECTURE });
+  });
+
+  app.post('/api/admin/sync-runtime', async (req, res) => {
+    const admin = await verifyFirebaseAdmin(req);
+    if (!admin) {
+      res.status(401).json({ error: 'Acesso restrito ao administrador autenticado.' });
+      return;
+    }
+
+    const bodyArch = req.body?.architecture;
+    if (bodyArch && typeof bodyArch === 'object') {
+      runtimeArchitecture = {
+        primaryModel: String(bodyArch.primaryModel || DEFAULT_GEMINI_ARCHITECTURE.primaryModel),
+        fallbackModel: String(bodyArch.fallbackModel || DEFAULT_GEMINI_ARCHITECTURE.fallbackModel),
+        systemInstruction: String(bodyArch.systemInstruction || DEFAULT_GEMINI_ARCHITECTURE.systemInstruction),
+        promptTemplate: String(bodyArch.promptTemplate || DEFAULT_GEMINI_ARCHITECTURE.promptTemplate),
+        slideLayouts: Array.isArray(bodyArch.slideLayouts)
+          ? bodyArch.slideLayouts.slice(0, 6).map(String)
+          : DEFAULT_GEMINI_ARCHITECTURE.slideLayouts,
+        defaultStyle: ['editorial', 'executivo', 'visual'].includes(bodyArch.defaultStyle)
+          ? bodyArch.defaultStyle
+          : 'editorial',
+        slideCount: Math.min(8, Math.max(1, Number(bodyArch.slideCount) || 6)),
+        enableUrlContextFallback: Boolean(bodyArch.enableUrlContextFallback ?? true),
+        enableRetryFallback: Boolean(bodyArch.enableRetryFallback ?? true),
+        apiEndpointPath: String(bodyArch.apiEndpointPath || '/api/v1/generate-album'),
+      };
+    }
+
+    const keys = req.body?.apiKeys;
+    if (Array.isArray(keys)) {
+      runtimeApiKeys.clear();
+      for (const k of keys) {
+        if (k && typeof k.id === 'string' && typeof k.keyHash === 'string') {
+          runtimeApiKeys.set(k.id, {
+            id: k.id,
+            name: String(k.name || 'Chave API'),
+            keyPrefix: String(k.keyPrefix || ''),
+            keyHash: k.keyHash,
+            active: Boolean(k.active),
+            scope: k.scope === 'read-only' ? 'read-only' : 'full',
+          });
+        }
+      }
+    }
+
+    res.json({ ok: true, syncedArchitecture: runtimeArchitecture.primaryModel, keyCount: runtimeApiKeys.size });
+  });
+
+  app.post('/api/admin/keys', async (req, res) => {
+    const admin = await verifyFirebaseAdmin(req);
+    if (!admin) {
+      res.status(401).json({ error: 'Acesso restrito ao administrador autenticado.' });
+      return;
+    }
+
+    const name = String(req.body?.name || 'Integração Externa').trim().slice(0, 80);
+    const scope = req.body?.scope === 'read-only' ? 'read-only' : 'full';
+    const keyId = `key_${crypto.randomBytes(6).toString('hex')}`;
+    const sig = signApiKeyId(keyId);
+    const fullKey = `flio_live_${keyId}_${sig}`;
+    const keyHash = sha256Hex(fullKey);
+    const keyPrefix = `${fullKey.slice(0, 18)}...`;
+
+    runtimeApiKeys.set(keyId, {
+      id: keyId,
+      name,
+      keyPrefix,
+      keyHash,
+      active: true,
+      scope,
+    });
+
+    res.json({
+      id: keyId,
+      name,
+      fullKey,
+      keyPrefix,
+      keyHash,
+      scope,
+      active: true,
+    });
+  });
+
+  app.get('/api/admin/pending-logs', async (req, res) => {
+    const admin = await verifyFirebaseAdmin(req);
+    if (!admin) {
+      res.status(401).json({ error: 'Acesso restrito ao administrador autenticado.' });
+      return;
+    }
+
+    const batch = pendingLogs.splice(0, pendingLogs.length);
+    res.json({
+      pendingLogs: batch,
+      liveLogs: liveLogsHistory.slice(0, 40),
+      envConfigured: {
+        hasGeminiKey: Boolean(getGeminiApiKey()),
+        hasFolioMasterKey: Boolean(process.env.FOLIO_API_KEY),
+        hasFolioSigningSecret: Boolean(process.env.FOLIO_API_SECRET),
+      },
+    });
   });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, allowedHosts: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'hismiler35@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation Helpers
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        data.role in ['admin'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGeminiArchitecture(data) {
+      return data.keys().hasAll([
+          'primaryModel', 'fallbackModel', 'systemInstruction', 'promptTemplate',
+          'slideLayouts', 'defaultStyle', 'slideCount', 'enableUrlContextFallback',
+          'enableRetryFallback', 'apiEndpointPath', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'primaryModel', 'fallbackModel', 'systemInstruction', 'promptTemplate',
+          'slideLayouts', 'defaultStyle', 'slideCount', 'enableUrlContextFallback',
+          'enableRetryFallback', 'apiEndpointPath', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.primaryModel is string && data.primaryModel.size() >= 3 && data.primaryModel.size() <= 80 &&
+        data.fallbackModel is string && data.fallbackModel.size() >= 3 && data.fallbackModel.size() <= 80 &&
+        data.systemInstruction is string && data.systemInstruction.size() >= 10 && data.systemInstruction.size() <= 4000 &&
+        data.promptTemplate is string && data.promptTemplate.size() >= 10 && data.promptTemplate.size() <= 8000 &&
+        data.slideLayouts is list && data.slideLayouts.size() >= 1 && data.slideLayouts.size() <= 6 && data.slideLayouts[0] is string &&
+        data.defaultStyle in ['editorial', 'executivo', 'visual'] &&
+        data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 12 &&
+        data.enableUrlContextFallback is bool &&
+        data.enableRetryFallback is bool &&
+        data.apiEndpointPath is string && data.apiEndpointPath.size() >= 1 && data.apiEndpointPath.size() <= 120 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidApiKeyRecord(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'keyPrefix', 'keyHash', 'active', 'scope',
+          'usageCount', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'keyPrefix', 'keyHash', 'active', 'scope',
+          'usageCount', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.keyPrefix is string && data.keyPrefix.size() >= 6 && data.keyPrefix.size() <= 40 &&
+        data.keyHash is string && data.keyHash.size() >= 16 && data.keyHash.size() <= 128 &&
+        data.active is bool &&
+        data.scope in ['full', 'read-only'] &&
+        data.usageCount is int && data.usageCount >= 0 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidApiConnectionLog(data) {
+      return data.keys().hasAll([
+          'id', 'endpoint', 'method', 'source', 'keyName', 'keyPrefix',
+          'targetUrl', 'style', 'modelUsed', 'status', 'httpStatus',
+          'durationMs', 'clientOrigin', 'errorMessage', 'ownerId', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'endpoint', 'method', 'source', 'keyName', 'keyPrefix',
+          'targetUrl', 'style', 'modelUsed', 'status', 'httpStatus',
+          'durationMs', 'clientOrigin', 'errorMessage', 'ownerId', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.endpoint is string && data.endpoint.size() >= 1 && data.endpoint.size() <= 120 &&
+        data.method in ['GET', 'POST'] &&
+        data.source in ['plataforma-interna', 'api-externa'] &&
+        data.keyName is string && data.keyName.size() <= 80 &&
+        data.keyPrefix is string && data.keyPrefix.size() <= 40 &&
+        data.targetUrl is string && data.targetUrl.size() <= 500 &&
+        data.style is string && data.style.size() <= 40 &&
+        data.modelUsed is string && data.modelUsed.size() <= 80 &&
+        data.status in ['success', 'error', 'unauthorized'] &&
+        data.httpStatus is int && data.httpStatus >= 100 && data.httpStatus <= 599 &&
+        data.durationMs is int && data.durationMs >= 0 &&
+        data.clientOrigin is string && data.clientOrigin.size() <= 200 &&
+        data.errorMessage is string && data.errorMessage.size() <= 300 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSavedAlbum(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'siteName', 'domain', 'sourceUrl',
+          'tagline', 'style', 'accentColor', 'slides', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'siteName', 'domain', 'sourceUrl',
+          'tagline', 'style', 'accentColor', 'coverImage', 'slides', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 120 &&
+        data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 180 &&
+        data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 500 &&
+        data.tagline is string && data.tagline.size() <= 300 &&
+        data.style in ['editorial', 'executivo', 'visual'] &&
+        data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 16 &&
+        (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 1000)) &&
+        data.slides is list && data.slides.size() >= 1 && data.slides.size() <= 8 && data.slides[0] is map &&
+        data.createdAt is timestamp;
+    }
+
+    // /admins/{userId}
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isVerified() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || (isBootstrappedAdmin() && request.auth.uid == userId));
+      allow update: if isValidId(userId) &&
+        isAdmin() &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email']);
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // /gemini_architecture/{docId}
+    match /gemini_architecture/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(docId) &&
+        isAdmin() &&
+        isValidGeminiArchitecture(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) &&
+        isAdmin() &&
+        isValidGeminiArchitecture(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'primaryModel', 'fallbackModel', 'systemInstruction', 'promptTemplate',
+          'slideLayouts', 'defaultStyle', 'slideCount', 'enableUrlContextFallback',
+          'enableRetryFallback', 'apiEndpointPath', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // /api_keys/{keyId}
+    match /api_keys/{keyId} {
+      allow get: if isValidId(keyId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(keyId) &&
+        isAdmin() &&
+        isValidApiKeyRecord(incoming()) &&
+        incoming().id == keyId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(keyId) &&
+        isAdmin() &&
+        isValidApiKeyRecord(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'active', 'scope', 'usageCount', 'updatedAt'
+        ]);
+      allow delete: if isValidId(keyId) && isAdmin();
+    }
+
+    // /api_logs/{logId}
+    match /api_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isAdmin() &&
+        isValidApiConnectionLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // /albums/{albumId}
+    match /albums/{albumId} {
+      allow get: if isValidId(albumId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(albumId) &&
+        isVerified() &&
+        isValidSavedAlbum(incoming()) &&
+        incoming().id == albumId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(albumId) &&
+        isVerified() &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        isValidSavedAlbum(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteName', 'tagline', 'style', 'accentColor', 'coverImage', 'slides'
+        ]);
+      allow delete: if isValidId(albumId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

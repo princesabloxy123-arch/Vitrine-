@@ -88,7 +88,7 @@ function drawCoverImage(
   } else {
     drawW = w;
     drawH = w / imgRatio;
-    drawY = y - (drawH - h) / 2;
+    drawY = y - (drawH - h) * 0.18;
   }
 
   ctx.drawImage(img, drawX, drawY, drawW, drawH);

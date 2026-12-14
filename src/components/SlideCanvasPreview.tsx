@@ -67,7 +67,7 @@ function SlideImageBox({
             alt={caption || domain}
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover object-top"
           />
         </div>
       )}

@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Administrador autorizado a gerenciar a arquitetura Gemini, chaves e logs da API.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "GeminiArchitecture": {
+      "title": "GeminiArchitecture",
+      "description": "Configuração completa da arquitetura Gemini armazenada online no banco de dados.",
+      "type": "object",
+      "properties": {
+        "primaryModel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "fallbackModel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "systemInstruction": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "promptTemplate": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "slideLayouts": {
+          "type": "array",
+          "description": "Lista ordenada dos 6 layouts do álbum."
+        },
+        "defaultStyle": {
+          "type": "string",
+          "enum": ["editorial", "executivo", "visual"]
+        },
+        "slideCount": {
+          "type": "integer"
+        },
+        "enableUrlContextFallback": {
+          "type": "boolean"
+        },
+        "enableRetryFallback": {
+          "type": "boolean"
+        },
+        "apiEndpointPath": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "primaryModel",
+        "fallbackModel",
+        "systemInstruction",
+        "promptTemplate",
+        "slideLayouts",
+        "defaultStyle",
+        "slideCount",
+        "enableUrlContextFallback",
+        "enableRetryFallback",
+        "apiEndpointPath",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "ApiKeyRecord": {
+      "title": "ApiKeyRecord",
+      "description": "Chave de API gerada pelo administrador para uso interno ou em plataformas externas.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "keyPrefix": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "keyHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["full", "read-only"]
+        },
+        "usageCount": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "keyPrefix",
+        "keyHash",
+        "active",
+        "scope",
+        "usageCount",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApiConnectionLog": {
+      "title": "ApiConnectionLog",
+      "description": "Registro detalhado de conexões realizadas à API da plataforma.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "endpoint": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST"]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["plataforma-interna", "api-externa"]
+        },
+        "keyName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "keyPrefix": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "targetUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "style": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "modelUsed": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "error", "unauthorized"]
+        },
+        "httpStatus": {
+          "type": "integer"
+        },
+        "durationMs": {
+          "type": "integer"
+        },
+        "clientOrigin": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "endpoint",
+        "method",
+        "source",
+        "keyName",
+        "keyPrefix",
+        "targetUrl",
+        "style",
+        "modelUsed",
+        "status",
+        "httpStatus",
+        "durationMs",
+        "clientOrigin",
+        "errorMessage",
+        "ownerId",
+        "createdAt"
+      ]
+    },
+    "SavedAlbum": {
+      "title": "SavedAlbum",
+      "description": "Álbum de apresentação salvo online na conta do usuário.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "siteName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "domain": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "style": {
+          "type": "string",
+          "enum": ["editorial", "executivo", "visual"]
+        },
+        "accentColor": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "slides": {
+          "type": "array",
+          "description": "Lista das 6 lâminas do álbum."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "siteName",
+        "domain",
+        "sourceUrl",
+        "tagline",
+        "style",
+        "accentColor",
+        "slides",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Perfis de administradores com acesso ao painel de arquitetura Gemini e gestão da API."
+    },
+    "/gemini_architecture/{docId}": {
+      "schema": { "$ref": "#/entities/GeminiArchitecture" },
+      "description": "Configuração ativa da arquitetura Gemini sincronizada online."
+    },
+    "/api_keys/{keyId}": {
+      "schema": { "$ref": "#/entities/ApiKeyRecord" },
+      "description": "Chaves de API gerenciadas pelo administrador."
+    },
+    "/api_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ApiConnectionLog" },
+      "description": "Histórico detalhado de conexões recebidas na API."
+    },
+    "/albums/{albumId}": {
+      "schema": { "$ref": "#/entities/SavedAlbum" },
+      "description": "Álbuns gerados e salvos online por usuários autenticados."
+    }
+  }
+}
