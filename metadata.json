@@ -1,0 +1,6 @@
+{
+  "name": "Fólio",
+  "description": "Plataforma simples para transformar qualquer link de site em um álbum de apresentação editorial com downloads em PDF, imagens PNG e HTML interativo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
