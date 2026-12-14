@@ -454,13 +454,19 @@ function isLikelyUsefulImage(urlStr: string): boolean {
 
 function toProxiedImageUrl(rawImageUrl: string | undefined): string | undefined {
   if (!rawImageUrl) return undefined;
-  if (rawImageUrl.startsWith('/api/screenshot/')) return rawImageUrl;
+  if (rawImageUrl.startsWith('data:') || rawImageUrl.startsWith('/api/screenshot/')) {
+    return rawImageUrl;
+  }
   return `/api/image-proxy?url=${encodeURIComponent(rawImageUrl)}`;
 }
 
 const screenshotStore = new Map<string, { buffer: Buffer; createdAt: number }>();
 
 function saveScreenshotBuffer(buffer: Buffer): string {
+  // Embed compressed JPEG directly as a data URL so screenshots never 404 across restarts or multi-instance Cloud Run
+  if (buffer.byteLength <= 220 * 1024) {
+    return `data:image/jpeg;base64,${buffer.toString('base64')}`;
+  }
   const id = `cap_${crypto.randomBytes(8).toString('hex')}`;
   screenshotStore.set(id, { buffer, createdAt: Date.now() });
   if (screenshotStore.size > 150) {
@@ -475,7 +481,12 @@ function findChromiumExecutable(): string | null {
   if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
     candidates.push(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH);
   }
-  candidates.push('/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell');
+  candidates.push(
+    '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser'
+  );
 
   const roots = ['/ms-playwright', '/root/.cache/ms-playwright'];
   for (const root of roots) {
@@ -605,10 +616,16 @@ async function captureProjectWithBrowser(
 
     await page.goto(targetUrl.toString(), {
       waitUntil: 'domcontentloaded',
-      timeout: 15000,
+      timeout: 16000,
     });
 
-    await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 3500 }).catch(() => {});
+    await page
+      .waitForFunction(
+        () => (document.body?.innerText || '').trim().length > 30 || document.images.length > 0,
+        { timeout: 3500 }
+      )
+      .catch(() => {});
     await page
       .evaluate(async () => {
         if (document.fonts && document.fonts.ready) {
@@ -619,7 +636,7 @@ async function captureProjectWithBrowser(
         }
       })
       .catch(() => {});
-    await sleep(450);
+    await sleep(550);
 
     const currentUrl = page.url();
     await validatePublicUrl(currentUrl);
@@ -695,6 +712,22 @@ async function captureProjectWithBrowser(
         }
       });
 
+      // Detect if an inner container scrolls (common in SaaS/React dashboard shells)
+      let innerScrollHeight = 0;
+      const allContainers = document.querySelectorAll('main, [role="main"], div');
+      for (const el of Array.from(allContainers)) {
+        const style = window.getComputedStyle(el);
+        if (
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          el.scrollHeight > el.clientHeight + 220 &&
+          el.clientHeight >= 300
+        ) {
+          if (el.scrollHeight > innerScrollHeight) {
+            innerScrollHeight = el.scrollHeight;
+          }
+        }
+      }
+
       return {
         title,
         siteName,
@@ -703,10 +736,18 @@ async function captureProjectWithBrowser(
         headings: Array.from(headingSet).slice(0, 20),
         paragraphs: Array.from(paragraphSet).slice(0, 20),
         listItems: Array.from(listSet).slice(0, 20),
-        scrollHeight: document.documentElement.scrollHeight || document.body.scrollHeight || 720,
-        navLinks: Array.from(navSet).slice(0, 4),
+        scrollHeight: Math.max(
+          document.documentElement.scrollHeight || document.body.scrollHeight || 720,
+          innerScrollHeight
+        ),
+        useInnerScroll: (document.documentElement.scrollHeight - window.innerHeight < 220) && innerScrollHeight > 0,
+        navLinks: Array.from(navSet).slice(0, 5),
       };
     });
+
+    if (/just a moment|attention required|access denied|checking your browser/i.test(domMeta.title)) {
+      throw new Error('Blocked by bot challenge');
+    }
 
     const screenshots: ExtractedImageMeta[] = [];
     const seenHashes = new Set<string>();
@@ -714,7 +755,7 @@ async function captureProjectWithBrowser(
 
     const maxScroll = Math.max(0, domMeta.scrollHeight - 720);
     const scrollStops =
-      maxScroll < 250
+      maxScroll < 220
         ? [0]
         : Array.from({ length: targetCount }, (_, idx) =>
             Math.round((maxScroll * idx) / Math.max(1, targetCount - 1))
@@ -724,8 +765,34 @@ async function captureProjectWithBrowser(
 
     for (let i = 0; i < uniqueStops.length && screenshots.length < targetCount; i++) {
       const y = uniqueStops[i];
-      await page.evaluate((scrollY) => window.scrollTo({ top: scrollY, behavior: 'instant' as ScrollBehavior }), y);
-      await sleep(280);
+      await page.evaluate(
+        ({ scrollY, innerMode }) => {
+          if (innerMode) {
+            const all = document.querySelectorAll('main, [role="main"], div');
+            let target: Element | null = null;
+            let bestH = 0;
+            for (const el of Array.from(all)) {
+              const st = window.getComputedStyle(el);
+              if (
+                (st.overflowY === 'auto' || st.overflowY === 'scroll') &&
+                el.scrollHeight > el.clientHeight + 220 &&
+                el.clientHeight >= 300 &&
+                el.scrollHeight > bestH
+              ) {
+                bestH = el.scrollHeight;
+                target = el;
+              }
+            }
+            if (target) {
+              target.scrollTop = scrollY;
+              return;
+            }
+          }
+          window.scrollTo({ top: scrollY, behavior: 'instant' as ScrollBehavior });
+        },
+        { scrollY: y, innerMode: domMeta.useInnerScroll }
+      );
+      await sleep(320);
 
       const viewportInfo = await page.evaluate(() => {
         const visibleHeadings: string[] = [];
@@ -752,7 +819,7 @@ async function captureProjectWithBrowser(
 
       const buffer = await page.screenshot({
         type: 'jpeg',
-        quality: 84,
+        quality: 74,
         animations: 'disabled',
         timeout: 6000,
       });
@@ -779,7 +846,7 @@ async function captureProjectWithBrowser(
       });
     }
 
-    // If the main page was single-screen (few scroll stops), capture internal pages of the project too!
+    // If main page had few scroll stops, capture internal pages or clickable tabs of the project
     if (screenshots.length < targetCount && domMeta.navLinks.length > 0) {
       for (const subUrl of domMeta.navLinks) {
         if (screenshots.length >= targetCount) break;
@@ -802,7 +869,7 @@ async function captureProjectWithBrowser(
 
           const buffer = await page.screenshot({
             type: 'jpeg',
-            quality: 84,
+            quality: 74,
             animations: 'disabled',
             timeout: 6000,
           });
@@ -819,6 +886,40 @@ async function captureProjectWithBrowser(
         } catch {
           // Skip failing subpage
         }
+      }
+    }
+
+    // Interactive tab fallback if a single-screen SPA still has < targetCount screenshots
+    if (screenshots.length < targetCount) {
+      try {
+        await page.goto(currentUrl, { waitUntil: 'domcontentloaded', timeout: 8000 });
+        await sleep(350);
+        const tabLocators = page.locator('[role="tab"], nav button, aside button');
+        const tabCount = Math.min(6, await tabLocators.count());
+        for (let t = 0; t < tabCount && screenshots.length < targetCount; t++) {
+          const btn = tabLocators.nth(t);
+          if (!(await btn.isVisible().catch(() => false))) continue;
+          const label = ((await btn.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
+          if (!label || label.length > 40) continue;
+          await btn.click({ timeout: 2000 }).catch(() => {});
+          await sleep(350);
+          const buffer = await page.screenshot({
+            type: 'jpeg',
+            quality: 74,
+            animations: 'disabled',
+            timeout: 6000,
+          });
+          const hash = sha256Hex(buffer.toString('base64'));
+          if (seenHashes.has(hash)) continue;
+          seenHashes.add(hash);
+          screenshots.push({
+            url: saveScreenshotBuffer(buffer),
+            alt: `Captura real da aba/visão "${label}" do projeto`,
+            context: `Tela "${label}" de ${domMeta.siteName}`,
+          });
+        }
+      } catch {
+        // Ignore interactive tab errors
       }
     }
 
@@ -1188,7 +1289,7 @@ async function startServer() {
     try {
       const validUrl = await validatePublicUrl(rawUrl);
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 7000);
+      const timeout = setTimeout(() => controller.abort(), 14000);
 
       try {
         const imgRes = await fetch(validUrl.toString(), {
@@ -1372,25 +1473,47 @@ async function startServer() {
         return;
       }
 
-      // Prioritize real captured screenshots of the project, then append extracted site images (or external fallback if Chromium wasn't available)
+      // Prioritize real captured screenshots of the project, then append extracted site images (or external screenshot fallback if Chromium unavailable)
       const combinedRawImages: ExtractedImageMeta[] = [
         ...(browserCapture?.screenshots || []),
         ...(scrapedHtml?.images || []),
       ];
 
       if (combinedRawImages.length === 0) {
-        combinedRawImages.push({
-          url: `https://image.thum.io/get/width/1280/crop/720/noanimate/${finalUrl}`,
-          alt: `Captura externa do projeto ${domain}`,
-          context: `Visualização da página inicial de ${domain}`,
-        });
+        try {
+          const fallbackCtrl = new AbortController();
+          const t = setTimeout(() => fallbackCtrl.abort(), 14000);
+          const thumUrl = `https://image.thum.io/get/width/1280/crop/720/wait/3/noanimate/${finalUrl}`;
+          const thumResp = await fetch(thumUrl, { signal: fallbackCtrl.signal });
+          clearTimeout(t);
+          if (thumResp.ok) {
+            const cType = (thumResp.headers.get('content-type') || 'image/png').split(';')[0];
+            const buf = Buffer.from(await thumResp.arrayBuffer());
+            if (buf.byteLength > 2000 && buf.byteLength <= 1_800_000) {
+              combinedRawImages.push({
+                url: `data:${cType};base64,${buf.toString('base64')}`,
+                alt: `Captura de tela do projeto ${domain}`,
+                context: `Visualização da página inicial de ${domain}`,
+              });
+            }
+          }
+        } catch {
+          // Fall back to proxied URL if direct download failed
+        }
+        if (combinedRawImages.length === 0) {
+          combinedRawImages.push({
+            url: `https://image.thum.io/get/width/1280/crop/720/noanimate/${finalUrl}`,
+            alt: `Captura externa do projeto ${domain}`,
+            context: `Visualização da página inicial de ${domain}`,
+          });
+        }
       }
 
       const imageCatalog = combinedRawImages
         .slice(0, 14)
         .map(
           (img, idx) =>
-            `[${idx}] Origem: ${img.url.startsWith('/api/screenshot/') ? 'Captura real tirada da tela do projeto' : 'Imagem extraída da página'} | Descrição: ${img.alt} | Contexto visível: ${img.context}`
+            `[${idx}] Origem: ${img.url.startsWith('data:') || img.url.startsWith('/api/screenshot/') ? 'Captura real tirada da tela do projeto' : 'Imagem extraída da página'} | Descrição: ${img.alt} | Contexto visível: ${img.context}`
         )
         .join('\n');
 

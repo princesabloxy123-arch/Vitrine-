@@ -281,13 +281,23 @@ export default function AlbumViewer({
                 key={s.id}
                 type="button"
                 onClick={() => setActiveIndex(idx)}
-                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
                   isSelected
                     ? 'bg-white border-[#2563EB] ring-1 ring-[#2563EB]'
                     : 'bg-white/70 border-[#E4E4E7] hover:bg-white hover:border-[#D4D4D8]'
                 }`}
               >
-                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#71717A] mb-1.5">
+                {s.imageUrl && (
+                  <div className="w-full aspect-video rounded-lg overflow-hidden bg-[#F1F1EE] border border-[#E4E4E7] mb-2">
+                    <img
+                      src={s.imageUrl}
+                      alt={s.imageCaption || s.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#71717A] mb-1">
                   <span>{String(s.pageNumber).padStart(2, '0')}</span>
                   <span className="truncate max-w-[90px]">{s.kicker}</span>
                 </div>

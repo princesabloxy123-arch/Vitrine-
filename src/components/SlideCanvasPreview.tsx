@@ -112,7 +112,7 @@ export default function SlideCanvasPreview({
 
   return (
     <div
-      className={`relative w-full aspect-video rounded-xl overflow-hidden border transition-colors ${
+      className={`relative w-full min-h-[460px] md:min-h-0 md:aspect-video rounded-xl overflow-hidden border transition-colors ${
         isDark
           ? 'bg-[#141413] text-white border-[#27272A]'
           : 'bg-[#FAF9F6] text-[#141413] border-[#E4E4E7]'
@@ -214,7 +214,7 @@ export default function SlideCanvasPreview({
               </div>
 
               <div
-                className={`md:col-span-5 hidden md:block min-h-0 ${
+                className={`md:col-span-5 h-52 sm:h-60 md:h-auto min-h-0 ${
                   slide.layout === 'cta' ? 'md:order-1' : 'md:order-2'
                 }`}
               >
@@ -296,7 +296,7 @@ export default function SlideCanvasPreview({
                 </ul>
               </div>
               <div
-                className={`md:col-span-6 hidden md:block min-h-0 ${
+                className={`md:col-span-6 h-52 sm:h-60 md:h-auto min-h-0 ${
                   slide.layout === 'gallery' ? 'md:order-1' : 'md:order-2'
                 }`}
               >
@@ -315,7 +315,7 @@ export default function SlideCanvasPreview({
 
           {slide.layout === 'highlights' && (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 w-full items-stretch">
-              <div className="md:col-span-5 hidden md:block min-h-0">
+              <div className="md:col-span-5 h-52 sm:h-60 md:h-auto min-h-0">
                 <SlideImageBox
                   imageUrl={slide.imageUrl}
                   caption={slide.imageCaption}
@@ -463,7 +463,7 @@ export default function SlideCanvasPreview({
                 </div>
               </div>
 
-              <div className="md:col-span-5 hidden md:block min-h-0">
+              <div className="md:col-span-5 h-52 sm:h-60 md:h-auto min-h-0">
                 <SlideImageBox
                   imageUrl={slide.imageUrl}
                   caption={slide.imageCaption}

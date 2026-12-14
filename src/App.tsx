@@ -34,7 +34,17 @@ const STYLE_OPTIONS: Array<{ id: AlbumStyle; label: string }> = [
 
 function sanitizeAlbumForFirestore(album: PresentationAlbum, ownerId: string) {
   const safeId = album.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
-  const safeSlides = JSON.parse(JSON.stringify(album.slides.slice(0, 8)));
+  let safeSlides = JSON.parse(JSON.stringify(album.slides.slice(0, 8)));
+  if (JSON.stringify(safeSlides).length > 750_000) {
+    safeSlides = safeSlides.map((s: Record<string, unknown>) => {
+      if (typeof s.imageUrl === 'string' && s.imageUrl.startsWith('data:')) {
+        const rest = { ...s };
+        delete rest.imageUrl;
+        return rest;
+      }
+      return s;
+    });
+  }
   const payload: Record<string, unknown> = {
     id: safeId,
     ownerId,
@@ -171,9 +181,13 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(recentAlbums.slice(0, 8)));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(recentAlbums.slice(0, 4)));
     } catch {
-      // Ignore storage write failure
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(recentAlbums.slice(0, 1)));
+      } catch {
+        // Ignore storage write failure
+      }
     }
   }, [recentAlbums]);
 
