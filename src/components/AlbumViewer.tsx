@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
+  BookText,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -10,9 +11,11 @@ import {
   FolderArchive,
   Globe,
   Image as ImageIcon,
+  Loader2,
   Maximize2,
   Minimize2,
   Pencil,
+  Video,
   X,
 } from 'lucide-react';
 import type { AlbumSlide, PresentationAlbum } from '../types/album';
@@ -22,6 +25,12 @@ import {
   downloadAlbumAsPdf,
   downloadSingleSlidePng,
 } from '../utils/albumExporter';
+import { downloadAlbumAsDocx } from '../utils/docxExporter';
+import {
+  generateFlashPresentationVideo,
+  triggerVideoBlobDownload,
+  type FlashVideoResult,
+} from '../utils/flashVideoExporter';
 import SlideCanvasPreview from './SlideCanvasPreview';
 
 interface AlbumViewerProps {
@@ -51,15 +60,28 @@ export default function AlbumViewer({
   const [selectedImageUrl, setSelectedImageUrl] = useState<string>('');
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [videoPaceSeconds, setVideoPaceSeconds] = useState<2 | 3 | 4.5>(2);
+  const [flashVideoResult, setFlashVideoResult] = useState<FlashVideoResult | null>(null);
 
   useEffect(() => {
     setActiveIndex(0);
     setIsEditing(false);
     setIsAddingText(false);
     setSelectedImageUrl(album.coverImage || album.extractedImages[0] || '');
+    setFlashVideoResult(null);
   }, [album.id, album.coverImage, album.extractedImages]);
+
+  useEffect(() => {
+    const currentUrl = flashVideoResult?.objectUrl;
+    return () => {
+      if (currentUrl) {
+        URL.revokeObjectURL(currentUrl);
+      }
+    };
+  }, [flashVideoResult]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -98,8 +120,10 @@ export default function AlbumViewer({
     setActiveIndex(insertedIdx);
   };
 
-  const handleExport = async (kind: 'pdf' | 'zip' | 'html' | 'png') => {
+  const handleExport = async (kind: 'pdf' | 'docx' | 'video' | 'zip' | 'html' | 'png') => {
+    if (isExporting) return;
     setExportError(null);
+    setIsExporting(true);
     try {
       if (kind === 'png') {
         setExportStatus('Gerando imagem PNG...');
@@ -109,6 +133,19 @@ export default function AlbumViewer({
         await downloadAlbumAsPdf(album, (curr, total) => {
           setExportStatus(`Montando eBook PDF (${curr}/${total})...`);
         });
+      } else if (kind === 'docx') {
+        setExportStatus('Preparando livro Word (.docx)...');
+        await downloadAlbumAsDocx(album, (curr, total) => {
+          setExportStatus(`Montando livro Word (${curr}/${total})...`);
+        });
+      } else if (kind === 'video') {
+        setExportStatus('Iniciando vídeo flash de apresentação...');
+        const result = await generateFlashPresentationVideo(
+          album,
+          { secondsPerSlide: videoPaceSeconds },
+          (msg) => setExportStatus(msg)
+        );
+        setFlashVideoResult(result);
       } else if (kind === 'zip') {
         setExportStatus('Empacotando páginas PNG...');
         await downloadAlbumAsImagesZip(album, (curr, total) => {
@@ -121,12 +158,14 @@ export default function AlbumViewer({
         });
       }
       setExportStatus('Download concluído');
-      setTimeout(() => setExportStatus(null), 2600);
+      setTimeout(() => setExportStatus(null), 2800);
     } catch (err) {
       setExportStatus(null);
       setExportError(
-        err instanceof Error ? err.message : 'Erro ao exportar o eBook. Tente novamente.'
+        err instanceof Error ? err.message : 'Erro ao exportar o material. Tente novamente.'
       );
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -226,8 +265,18 @@ export default function AlbumViewer({
 
             <button
               type="button"
+              onClick={() => handleExport('docx')}
+              disabled={isExporting}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg border border-[#E4E4E7] bg-white text-[#141413] hover:bg-[#F1F1EE] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
+            >
+              <BookText className="w-3.5 h-3.5" />
+              <span>Baixar Word</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleExport('pdf')}
-              disabled={Boolean(exportStatus && !exportStatus.includes('concluído'))}
+              disabled={isExporting}
               className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg bg-[#2563EB] text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
@@ -438,8 +487,9 @@ export default function AlbumViewer({
                 )}
                 <button
                   type="button"
+                  disabled={isExporting}
                   onClick={() => handleExport('png')}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border border-[#E4E4E7] bg-white text-[#141413] hover:bg-[#F1F1EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border border-[#E4E4E7] bg-white text-[#141413] hover:bg-[#F1F1EE] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
                 >
                   <ImageIcon className="w-3.5 h-3.5" />
                   <span>Baixar esta página (PNG)</span>
@@ -494,19 +544,26 @@ export default function AlbumViewer({
                 className="text-xl sm:text-2xl font-semibold text-[#141413]"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
-                Downloads do eBook
+                Downloads do Livro, eBook e Vídeo Flash
               </h3>
               <p className="text-sm text-[#52525B] mt-1">
-                Exporte todas as {album.slides.length} páginas com capa, sumário, capturas dos menus e links clicáveis.
+                Exporte as {album.slides.length} páginas em PDF, livro Word editável (.docx), vídeo flash animado, PNG ou HTML.
               </p>
             </div>
-            {exportStatus && (
-              <span className="text-xs font-medium text-[#2563EB] tabular-nums">
-                {exportStatus}
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              {exportStatus && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB] tabular-nums">
+                  {isExporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{exportStatus}</span>
+                </span>
+              )}
+              {exportError && (
+                <span className="text-xs font-medium text-[#DC2626]">{exportError}</span>
+              )}
+            </div>
           </div>
 
+          {/* Primary Formats: PDF Book, Word (.docx) Book, and Flash Presentation Video */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-white border border-[#E4E4E7] rounded-xl p-6 flex flex-col justify-between gap-5">
               <div className="space-y-2">
@@ -515,7 +572,7 @@ export default function AlbumViewer({
                   <span className="text-xs font-mono text-[#71717A]">1920 × 1080 · PDF</span>
                 </div>
                 <h4 className="text-base font-semibold text-[#141413]">
-                  eBook completo em PDF
+                  Livro / eBook em PDF
                 </h4>
                 <p className="text-xs text-[#52525B] leading-relaxed">
                   Documento widescreen 16:9 com capa, sumário, fotos de cada diretório e links clicáveis para enviar a clientes.
@@ -523,14 +580,134 @@ export default function AlbumViewer({
               </div>
               <button
                 type="button"
+                disabled={isExporting}
                 onClick={() => handleExport('pdf')}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg bg-[#141413] text-white hover:bg-[#27272A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg bg-[#141413] text-white hover:bg-[#27272A] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Baixar eBook PDF</span>
               </button>
             </div>
 
+            <div className="bg-white border border-[#E4E4E7] rounded-xl p-6 flex flex-col justify-between gap-5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <BookText className="w-5 h-5 text-[#2563EB]" />
+                  <span className="text-xs font-mono text-[#71717A]">Editável · DOCX</span>
+                </div>
+                <h4 className="text-base font-semibold text-[#141413]">
+                  Livro / eBook em Word
+                </h4>
+                <p className="text-xs text-[#52525B] leading-relaxed">
+                  Documento completo para Microsoft Word com capa, sumário em tabela, imagens do projeto, textos e hiperlinks.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={() => handleExport('docx')}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg bg-[#141413] text-white hover:bg-[#27272A] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar Word (.docx)</span>
+              </button>
+            </div>
+
+            <div className="bg-white border border-[#E4E4E7] rounded-xl p-6 flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Video className="w-5 h-5 text-[#2563EB]" />
+                  <span className="text-xs font-mono text-[#71717A] tabular-nums">
+                    HD 720p · ~{Math.round(album.slides.length * videoPaceSeconds)}s
+                  </span>
+                </div>
+                <h4 className="text-base font-semibold text-[#141413]">
+                  Vídeo Flash de Apresentação
+                </h4>
+                <p className="text-xs text-[#52525B] leading-relaxed">
+                  Vídeo rápido em sequência automática com transições suaves por todas as páginas e capturas para baixar e divulgar.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#52525B]">
+                    Ritmo por cena
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Duração por cena do vídeo flash"
+                    className="inline-flex items-center gap-1 p-1 bg-[#F1F1EE] rounded-lg"
+                  >
+                    {([2, 3, 4.5] as const).map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        disabled={isExporting}
+                        onClick={() => setVideoPaceSeconds(sec)}
+                        className={`px-2.5 py-1 text-[11px] font-medium tabular-nums rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          videoPaceSeconds === sec
+                            ? 'bg-white text-[#141413] shadow-sm'
+                            : 'text-[#52525B] hover:text-[#141413]'
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => handleExport('video')}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg bg-[#2563EB] text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
+                >
+                  {isExporting && exportStatus?.toLowerCase().includes('vídeo') ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Video className="w-3.5 h-3.5" />
+                  )}
+                  <span>Gerar e Baixar Vídeo Flash</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Instant Flash Video Preview Player once generated */}
+          {flashVideoResult && (
+            <div className="mt-4 bg-white border border-[#E4E4E7] rounded-xl p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <h4 className="text-sm font-semibold text-[#141413]">
+                    Prévia do Vídeo Flash de Apresentação
+                  </h4>
+                  <p className="text-xs font-mono text-[#71717A] truncate tabular-nums">
+                    {flashVideoResult.filename} · {flashVideoResult.durationSeconds}s · HD 720p
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerVideoBlobDownload(flashVideoResult.blob, flashVideoResult.filename)
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-[#141413] text-white hover:bg-[#27272A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Baixar vídeo novamente</span>
+                </button>
+              </div>
+              <video
+                src={flashVideoResult.objectUrl}
+                controls
+                playsInline
+                className="w-full max-h-[420px] rounded-lg bg-[#141413] border border-[#E4E4E7]"
+              />
+            </div>
+          )}
+
+          {/* Secondary Formats: PNG Pack and Interactive HTML Reader */}
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-white border border-[#E4E4E7] rounded-xl p-6 flex flex-col justify-between gap-5">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -546,8 +723,9 @@ export default function AlbumViewer({
               </div>
               <button
                 type="button"
+                disabled={isExporting}
                 onClick={() => handleExport('zip')}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg border border-[#E4E4E7] bg-[#FAF9F6] text-[#141413] hover:bg-[#F1F1EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg border border-[#E4E4E7] bg-[#FAF9F6] text-[#141413] hover:bg-[#F1F1EE] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Baixar ZIP de Imagens</span>
@@ -569,8 +747,9 @@ export default function AlbumViewer({
               </div>
               <button
                 type="button"
+                disabled={isExporting}
                 onClick={() => handleExport('html')}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg border border-[#E4E4E7] bg-[#FAF9F6] text-[#141413] hover:bg-[#F1F1EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-lg border border-[#E4E4E7] bg-[#FAF9F6] text-[#141413] hover:bg-[#F1F1EE] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Baixar eBook HTML</span>

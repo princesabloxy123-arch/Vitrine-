@@ -546,7 +546,7 @@ export default function App() {
               <div className="lg:col-span-7 flex flex-col justify-between space-y-7">
                 <div className="space-y-4">
                   <p className="text-xs font-medium text-[#52525B]">
-                    eBook completo de apresentação · Capa, diretórios, abas e textos próprios
+                    Livro & eBook de apresentação · PDF, Word (.docx), Vídeo Flash e HTML
                   </p>
                   <h1
                     className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight leading-[1.12] text-[#141413]"
