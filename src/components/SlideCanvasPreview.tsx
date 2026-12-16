@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Globe } from 'lucide-react';
+import { ExternalLink, FolderOpen, Globe } from 'lucide-react';
 import type { AlbumSlide, PresentationAlbum } from '../types/album';
 
 interface SlideCanvasPreviewProps {
@@ -52,7 +52,7 @@ function SlideImageBox({
             <span className="truncate">{domain}</span>
           </div>
           <div className="space-y-1 relative z-10">
-            <p className="text-xs opacity-70">Visual editorial</p>
+            <p className="text-xs opacity-70">Captura do projeto</p>
             <p className="text-sm font-medium line-clamp-2">{caption || domain}</p>
           </div>
         </div>
@@ -77,7 +77,7 @@ function SlideImageBox({
           type="text"
           value={caption || ''}
           onChange={(e) => onUpdateCaption(e.target.value)}
-          placeholder="Legenda da foto..."
+          placeholder="Legenda da captura..."
           className={`mt-2 w-full rounded-lg px-2.5 py-1 text-xs border focus:outline-none ${
             isDark
               ? 'bg-white/10 border-white/20 text-white focus:border-white'
@@ -112,7 +112,7 @@ export default function SlideCanvasPreview({
 
   return (
     <div
-      className={`relative w-full min-h-[460px] md:min-h-0 md:aspect-video rounded-xl overflow-hidden border transition-colors ${
+      className={`relative w-full min-h-[480px] md:min-h-0 md:aspect-video rounded-xl overflow-hidden border transition-colors ${
         isDark
           ? 'bg-[#141413] text-white border-[#27272A]'
           : 'bg-[#FAF9F6] text-[#141413] border-[#E4E4E7]'
@@ -121,10 +121,10 @@ export default function SlideCanvasPreview({
       {/* Top 4px accent line */}
       <div className="h-1 w-full shrink-0" style={{ backgroundColor: accent }} />
 
-      <div className="h-[calc(100%-4px)] flex flex-col justify-between px-6 py-5 sm:px-10 sm:py-7 lg:px-14 lg:py-9">
+      <div className="h-[calc(100%-4px)] flex flex-col justify-between px-6 py-4 sm:px-10 sm:py-6 lg:px-12 lg:py-8">
         {/* Slide Header */}
         <div
-          className={`flex items-center justify-between gap-4 pb-3 border-b text-xs ${
+          className={`flex items-center justify-between gap-4 pb-2.5 border-b text-xs ${
             isDark ? 'border-white/10 text-white/60' : 'border-[#E4E4E7] text-[#52525B]'
           }`}
         >
@@ -132,23 +132,39 @@ export default function SlideCanvasPreview({
             <span className="font-medium truncate">{album.siteName}</span>
             <span aria-hidden="true">·</span>
             <span className="truncate font-mono">{album.domain}</span>
+            {slide.routePath && (
+              <>
+                <span aria-hidden="true" className="hidden sm:inline">·</span>
+                <span className="hidden sm:inline-flex items-center gap-1 font-mono truncate max-w-[220px] opacity-80">
+                  <FolderOpen className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{slide.routePath}</span>
+                </span>
+              </>
+            )}
           </div>
           <span className="font-mono tabular-nums shrink-0">{pageText}</span>
         </div>
 
-        {/* Slide Body: Every layout pairs a prominent photo + caption with text describing the photo & platform strengths */}
-        <div className="flex-1 min-h-0 py-4 sm:py-6 flex items-stretch">
+        {/* Slide Body */}
+        <div className="flex-1 min-h-0 py-4 sm:py-5 flex items-stretch">
           {(slide.layout === 'cover' || slide.layout === 'cta') && (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 w-full items-stretch">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-9 w-full items-stretch">
               <div
                 className={`md:col-span-7 flex flex-col justify-between min-w-0 ${
                   slide.layout === 'cta' ? 'md:order-2' : 'md:order-1'
                 }`}
               >
-                <div className="space-y-3">
-                  <p className="text-xs font-semibold tracking-wide" style={{ color: accent }}>
-                    {slide.kicker}
-                  </p>
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-semibold tracking-wide" style={{ color: accent }}>
+                      {slide.kicker}
+                    </p>
+                    {slide.layout === 'cover' && (
+                      <span className="text-[11px] font-mono text-white/55 tabular-nums">
+                        · {totalSlides} páginas detalhadas
+                      </span>
+                    )}
+                  </div>
                   {isEditing ? (
                     <input
                       type="text"
@@ -159,7 +175,7 @@ export default function SlideCanvasPreview({
                     />
                   ) : (
                     <h3
-                      className="text-2xl sm:text-3xl lg:text-4xl font-semibold leading-tight text-white"
+                      className="text-2xl sm:text-3xl lg:text-[34px] font-semibold leading-tight text-white"
                       style={{ fontFamily: 'var(--font-display)' }}
                     >
                       {slide.title}
@@ -173,7 +189,7 @@ export default function SlideCanvasPreview({
                       className="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-1.5 text-sm text-white/90 focus:outline-none focus:border-white"
                     />
                   ) : (
-                    <p className="text-sm sm:text-base text-white/85 leading-relaxed">
+                    <p className="text-sm sm:text-base text-white/85 leading-relaxed line-clamp-2">
                       {slide.subtitle}
                     </p>
                   )}
@@ -185,32 +201,38 @@ export default function SlideCanvasPreview({
                       className="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-1.5 text-xs text-white/80 focus:outline-none focus:border-white"
                     />
                   ) : (
-                    <p className="text-xs sm:text-sm text-white/65 leading-relaxed hidden sm:block line-clamp-4">
+                    <p className="text-xs sm:text-sm text-white/70 leading-relaxed hidden sm:block line-clamp-5">
                       {slide.body}
                     </p>
                   )}
                 </div>
 
-                {slide.layout === 'cta' ? (
-                  <div className="pt-3 hidden sm:block">
-                    <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-lg bg-white/10 border border-white/15 text-xs font-mono text-white max-w-full">
-                      <Globe className="w-3.5 h-3.5 shrink-0 text-white/70" />
-                      <span className="truncate">{album.sourceUrl}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <ul className="space-y-1.5 pt-3 hidden sm:block">
-                    {slide.bullets.slice(0, 3).map((b, i) => (
-                      <li key={i} className="flex items-start gap-2.5 text-xs text-white/80">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0"
-                          style={{ backgroundColor: accent }}
-                        />
-                        <span className="line-clamp-1">{b}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <div className="space-y-2.5 pt-3 hidden sm:block">
+                  {slide.layout === 'cover' && slide.bullets.length > 0 && (
+                    <ul className="space-y-1">
+                      {slide.bullets.slice(0, 3).map((b, i) => (
+                        <li key={i} className="flex items-start gap-2.5 text-xs text-white/80">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0"
+                            style={{ backgroundColor: accent }}
+                          />
+                          <span className="line-clamp-1">{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <a
+                    href={slide.customLink || album.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-mono text-white max-w-full transition-colors"
+                  >
+                    <Globe className="w-3.5 h-3.5 shrink-0 text-white/70" />
+                    <span className="truncate">{slide.customLink || album.sourceUrl}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0 text-white/60" />
+                  </a>
+                </div>
               </div>
 
               <div
@@ -231,17 +253,118 @@ export default function SlideCanvasPreview({
             </div>
           )}
 
-          {(slide.layout === 'overview' || slide.layout === 'gallery') && (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 w-full items-stretch">
+          {slide.layout === 'toc' && (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 w-full items-stretch">
+              <div className="md:col-span-5 flex flex-col justify-between gap-3 min-w-0">
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold" style={{ color: accent }}>
+                    {slide.kicker}
+                  </p>
+                  {isEditing ? (
+                    <input
+                      type="text"
+                      value={slide.title}
+                      onChange={(e) => onUpdateSlide({ title: e.target.value })}
+                      className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1.5 text-xl font-semibold text-[#141413] focus:outline-none focus:border-[#2563EB]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    />
+                  ) : (
+                    <h3
+                      className="text-xl sm:text-2xl font-semibold leading-tight text-[#141413]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      {slide.title}
+                    </h3>
+                  )}
+                  <p className="text-xs text-[#52525B] leading-relaxed line-clamp-3">
+                    {slide.body || slide.subtitle}
+                  </p>
+                </div>
+
+                <div className="h-44 sm:h-48 md:flex-1 min-h-0">
+                  <SlideImageBox
+                    imageUrl={slide.imageUrl}
+                    caption={slide.imageCaption}
+                    accentColor={accent}
+                    domain={album.domain}
+                    isDark={false}
+                    isEditing={isEditing}
+                    onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
+                  />
+                </div>
+              </div>
+
+              <div className="md:col-span-7 bg-white border border-[#E4E4E7] rounded-xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
+                <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-[#F4F4F5]">
+                  <span className="text-xs font-semibold text-[#141413]">
+                    Índice de Capítulos e Menus Capturados
+                  </span>
+                  <span className="text-[11px] font-mono tabular-nums text-[#71717A]">
+                    {totalSlides} páginas
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 flex-1 content-start overflow-hidden">
+                  {(slide.tocEntries && slide.tocEntries.length > 0
+                    ? slide.tocEntries
+                    : album.slides
+                        .filter((s) => s.pageNumber !== slide.pageNumber)
+                        .map((s) => ({
+                          pageNumber: s.pageNumber,
+                          label: s.title,
+                          routePath: s.routePath || s.kicker,
+                        }))
+                  )
+                    .slice(0, 12)
+                    .map((entry) => (
+                      <div
+                        key={entry.pageNumber}
+                        className="flex items-start gap-2.5 py-1.5 border-b border-[#F4F4F5] last:border-b-0 min-w-0"
+                      >
+                        <span
+                          className="text-xs font-mono tabular-nums font-semibold shrink-0 mt-0.5"
+                          style={{ color: accent }}
+                        >
+                          {String(entry.pageNumber).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-[#141413] line-clamp-1">
+                            {entry.label}
+                          </p>
+                          {entry.routePath && (
+                            <p className="text-[10px] font-mono text-[#71717A] truncate">
+                              {entry.routePath}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {(slide.layout === 'directory' ||
+            slide.layout === 'overview' ||
+            slide.layout === 'gallery' ||
+            slide.layout === 'custom') && (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-9 w-full items-stretch">
               <div
                 className={`md:col-span-6 flex flex-col justify-between min-w-0 ${
                   slide.layout === 'gallery' ? 'md:order-2' : 'md:order-1'
                 }`}
               >
-                <div className="space-y-2.5">
-                  <p className="text-xs font-semibold" style={{ color: accent }}>
-                    {slide.kicker}
-                  </p>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-semibold" style={{ color: accent }}>
+                      {slide.kicker}
+                    </p>
+                    {slide.routePath && (
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white border border-[#E4E4E7] text-[#52525B] truncate max-w-[240px]">
+                        {slide.routePath}
+                      </span>
+                    )}
+                  </div>
                   {isEditing ? (
                     <input
                       type="text"
@@ -252,7 +375,7 @@ export default function SlideCanvasPreview({
                     />
                   ) : (
                     <h3
-                      className="text-xl sm:text-2xl lg:text-3xl font-semibold leading-tight text-[#141413]"
+                      className="text-xl sm:text-2xl lg:text-[26px] font-semibold leading-tight text-[#141413]"
                       style={{ fontFamily: 'var(--font-display)' }}
                     >
                       {slide.title}
@@ -266,7 +389,7 @@ export default function SlideCanvasPreview({
                       className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1.5 text-sm text-[#3F3F46] focus:outline-none focus:border-[#2563EB]"
                     />
                   ) : (
-                    <p className="text-xs sm:text-sm font-medium text-[#3F3F46]">
+                    <p className="text-xs sm:text-sm font-medium text-[#3F3F46] line-clamp-2">
                       {slide.subtitle}
                     </p>
                   )}
@@ -274,27 +397,60 @@ export default function SlideCanvasPreview({
                     <textarea
                       value={slide.body}
                       onChange={(e) => onUpdateSlide({ body: e.target.value })}
-                      rows={3}
+                      rows={4}
                       className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1.5 text-xs text-[#52525B] focus:outline-none focus:border-[#2563EB]"
                     />
                   ) : (
-                    <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed line-clamp-4">
+                    <p
+                      className={`text-xs sm:text-[13px] text-[#52525B] leading-relaxed ${
+                        slide.layout === 'custom'
+                          ? 'whitespace-pre-line line-clamp-7'
+                          : 'line-clamp-5'
+                      }`}
+                    >
                       {slide.body}
                     </p>
                   )}
+
+                  {isEditing && slide.layout === 'custom' && (
+                    <input
+                      type="text"
+                      value={slide.customLink || ''}
+                      onChange={(e) => onUpdateSlide({ customLink: e.target.value })}
+                      placeholder="Link de referência (https://...)"
+                      className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1 text-xs font-mono text-[#141413] focus:outline-none focus:border-[#2563EB]"
+                    />
+                  )}
                 </div>
-                <ul className="space-y-1.5 pt-3 hidden sm:block">
-                  {slide.bullets.slice(0, 3).map((b, i) => (
-                    <li key={i} className="flex items-start gap-2.5 text-xs text-[#18181B]">
-                      <span
-                        className="w-3 h-0.5 mt-2 shrink-0"
-                        style={{ backgroundColor: accent }}
-                      />
-                      <span className="line-clamp-2">{b}</span>
-                    </li>
-                  ))}
-                </ul>
+
+                {slide.layout === 'custom' && slide.customLink ? (
+                  <div className="pt-2.5 hidden sm:block">
+                    <a
+                      href={slide.customLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-[#E4E4E7] hover:border-[#2563EB] text-xs font-mono text-[#141413] max-w-full transition-colors"
+                    >
+                      <Globe className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
+                      <span className="truncate">{slide.customLink}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0 text-[#71717A]" />
+                    </a>
+                  </div>
+                ) : (
+                  <ul className="space-y-1.5 pt-2.5 hidden sm:block">
+                    {slide.bullets.slice(0, 4).map((b, i) => (
+                      <li key={i} className="flex items-start gap-2.5 text-xs text-[#18181B]">
+                        <span
+                          className="w-3 h-0.5 mt-2 shrink-0"
+                          style={{ backgroundColor: accent }}
+                        />
+                        <span className="line-clamp-2">{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
+
               <div
                 className={`md:col-span-6 h-52 sm:h-60 md:h-auto min-h-0 ${
                   slide.layout === 'gallery' ? 'md:order-1' : 'md:order-2'
@@ -314,7 +470,7 @@ export default function SlideCanvasPreview({
           )}
 
           {slide.layout === 'highlights' && (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 w-full items-stretch">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-9 w-full items-stretch">
               <div className="md:col-span-5 h-52 sm:h-60 md:h-auto min-h-0">
                 <SlideImageBox
                   imageUrl={slide.imageUrl}
@@ -326,7 +482,7 @@ export default function SlideCanvasPreview({
                   onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
                 />
               </div>
-              <div className="md:col-span-7 flex flex-col justify-between gap-3 min-w-0">
+              <div className="md:col-span-7 flex flex-col justify-between gap-2.5 min-w-0">
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold" style={{ color: accent }}>
                     {slide.kicker}
@@ -341,7 +497,7 @@ export default function SlideCanvasPreview({
                     />
                   ) : (
                     <h3
-                      className="text-xl sm:text-2xl lg:text-[28px] font-semibold leading-tight text-[#141413]"
+                      className="text-xl sm:text-2xl lg:text-[26px] font-semibold leading-tight text-[#141413]"
                       style={{ fontFamily: 'var(--font-display)' }}
                     >
                       {slide.title}
@@ -355,13 +511,13 @@ export default function SlideCanvasPreview({
                       className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1 text-xs text-[#52525B] focus:outline-none focus:border-[#2563EB]"
                     />
                   ) : (
-                    <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed line-clamp-2">
+                    <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed line-clamp-3">
                       {slide.body || slide.subtitle}
                     </p>
                   )}
                 </div>
 
-                <div className="space-y-2.5 flex-1 flex flex-col justify-end">
+                <div className="space-y-2 flex-1 flex flex-col justify-end">
                   {(slide.highlights && slide.highlights.length > 0
                     ? slide.highlights.slice(0, 3)
                     : slide.bullets.slice(0, 3).map((b, i) => ({
@@ -371,7 +527,7 @@ export default function SlideCanvasPreview({
                   ).map((item, idx) => (
                     <div
                       key={idx}
-                      className="bg-white border border-[#E4E4E7] rounded-xl px-4 py-3 flex items-start gap-3"
+                      className="bg-white border border-[#E4E4E7] rounded-xl px-4 py-2.5 flex items-start gap-3"
                     >
                       <span
                         className="text-xs font-mono tabular-nums mt-0.5 shrink-0"
@@ -395,7 +551,7 @@ export default function SlideCanvasPreview({
           )}
 
           {slide.layout === 'metrics' && (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 w-full items-stretch">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-9 w-full items-stretch">
               <div className="md:col-span-7 flex flex-col justify-between gap-3 min-w-0">
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold" style={{ color: accent }}>
@@ -411,7 +567,7 @@ export default function SlideCanvasPreview({
                     />
                   ) : (
                     <h3
-                      className="text-xl sm:text-2xl lg:text-[28px] font-semibold leading-tight text-[#141413]"
+                      className="text-xl sm:text-2xl lg:text-[26px] font-semibold leading-tight text-[#141413]"
                       style={{ fontFamily: 'var(--font-display)' }}
                     >
                       {slide.title}
@@ -425,7 +581,7 @@ export default function SlideCanvasPreview({
                       className="w-full bg-white border border-[#D4D4D8] rounded-lg px-3 py-1 text-xs text-[#52525B] focus:outline-none focus:border-[#2563EB]"
                     />
                   ) : (
-                    <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed line-clamp-2">
+                    <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed line-clamp-3">
                       {slide.body || slide.subtitle}
                     </p>
                   )}
@@ -442,7 +598,7 @@ export default function SlideCanvasPreview({
                   ).map((m, idx) => (
                     <div
                       key={idx}
-                      className="bg-white border border-[#E4E4E7] rounded-xl p-3.5 lg:p-4 flex flex-col justify-between"
+                      className="bg-white border border-[#E4E4E7] rounded-xl p-3.5 flex flex-col justify-between"
                     >
                       <div>
                         <p
@@ -485,7 +641,7 @@ export default function SlideCanvasPreview({
           }`}
         >
           <span className="truncate max-w-md">{album.sourceUrl}</span>
-          <span className="hidden sm:inline">Álbum gerado com Fólio</span>
+          <span className="hidden sm:inline">eBook gerado com Fólio</span>
         </div>
       </div>
     </div>

@@ -52,7 +52,7 @@
         },
         "slideLayouts": {
           "type": "array",
-          "description": "Lista ordenada dos 6 layouts do álbum."
+          "description": "Lista ordenada dos layouts e capítulos do eBook de apresentação."
         },
         "defaultStyle": {
           "type": "string",
@@ -285,7 +285,7 @@
         },
         "slides": {
           "type": "array",
-          "description": "Lista das 6 lâminas do álbum."
+          "description": "Lista das páginas e capítulos do eBook de apresentação."
         },
         "createdAt": {
           "type": "string",

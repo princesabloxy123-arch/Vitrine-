@@ -361,13 +361,13 @@ export default function AdminPanel({ user, authReady, refreshSignal = 0 }: Admin
     setIsSyncingRuntime(true);
 
     const sanitized: GeminiArchitectureConfig = {
-      primaryModel: architecture.primaryModel.trim() || 'gemini-4-hydrogen',
-      fallbackModel: architecture.fallbackModel.trim() || 'gemini-3.5-flash-lite',
+      primaryModel: architecture.primaryModel.trim() || 'gemini-3.5-flash-lite',
+      fallbackModel: architecture.fallbackModel.trim() || 'gemini-4-hydrogen',
       systemInstruction: architecture.systemInstruction.trim().slice(0, 4000),
       promptTemplate: architecture.promptTemplate.trim().slice(0, 8000),
-      slideLayouts: architecture.slideLayouts.slice(0, 6),
+      slideLayouts: architecture.slideLayouts.slice(0, 12),
       defaultStyle: architecture.defaultStyle,
-      slideCount: Math.round(Math.min(8, Math.max(1, Number(architecture.slideCount) || 6))),
+      slideCount: Math.round(Math.min(16, Math.max(1, Number(architecture.slideCount) || 10))),
       enableUrlContextFallback: Boolean(architecture.enableUrlContextFallback),
       enableRetryFallback: Boolean(architecture.enableRetryFallback),
       apiEndpointPath: architecture.apiEndpointPath.trim() || '/api/v1/generate-album',
@@ -920,12 +920,12 @@ export default function AdminPanel({ user, authReady, refreshSignal = 0 }: Admin
                           id="arch-slide-count"
                           type="number"
                           min={1}
-                          max={8}
+                          max={16}
                           value={architecture.slideCount}
                           onChange={(e) =>
                             setArchitecture({
                               ...architecture,
-                              slideCount: Math.min(8, Math.max(1, Number(e.target.value) || 6)),
+                              slideCount: Math.min(16, Math.max(1, Number(e.target.value) || 10)),
                             })
                           }
                           className="w-full h-10 px-3 text-xs font-mono tabular-nums bg-[#FAF9F6] border border-[#E4E4E7] rounded-lg text-[#141413]"

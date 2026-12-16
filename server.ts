@@ -57,58 +57,65 @@ interface ServerConnectionLog {
   timestampIso: string;
 }
 
-const DEFAULT_PROMPT_TEMPLATE = `Você é um diretor de criação editorial especializado em criar álbuns de apresentação de alto nível a partir de websites e projetos reais.
-Crie um álbum de apresentação completo em PORTUGUÊS (Brasil) para o site/projeto abaixo.
+const DEFAULT_PROMPT_TEMPLATE = `Você é um diretor editorial e arquiteto de conteúdo especialista em criar eBooks completos de apresentação a partir de websites, sistemas e projetos reais.
+Crie um eBook de apresentação rico e detalhado em PORTUGUÊS (Brasil) para o projeto abaixo.
 
 Objetivo principal:
-Cada uma das {{SLIDE_COUNT}} páginas do álbum deve unir UMA FOTO / CAPTURA REAL DE TELA DO PROJETO com uma escrita clara e envolvente que:
-1) Descreva o que aquela foto/tela do projeto mostra (usando o contexto visível e a legenda da captura); e
-2) Destaque o que a plataforma/projeto tem de melhor (seus principais diferenciais, recursos, experiência visual e benefícios para o usuário).
+Transformar TUDO que foi encontrado no projeto — página inicial, menus, abas interativas e diretórios internos — em um eBook estruturado e convincente.
+Cada página deve unir UMA FOTO / CAPTURA REAL DO PROJETO (de uma tela, aba ou diretório específico) com textos detalhados que:
+1) Descrevam com clareza o que aparece naquela foto/menu/aba;
+2) Expliquem em profundidade os recursos, diferenciais e benefícios do que a plataforma oferece de melhor;
+3) Apresentem informações reais extraídas dos diretórios e páginas visitadas, sem inventar métricas falsas.
 
 {{STYLE_GUIDE}}
 
-URL do site: {{SITE_URL}}
+URL oficial do projeto: {{SITE_URL}}
 Domínio: {{DOMAIN}}
 Nome detectado: {{SITE_NAME}}
 Título da página: {{PAGE_TITLE}}
 Descrição meta: {{DESCRIPTION}}
 Cor tema detectada: {{THEME_COLOR}}
+Autor / Subtítulo institucional informado: {{EBOOK_AUTHOR}}
 
+Conteúdo geral e de diretórios/menus explorados no projeto:
 {{CONTENT}}
 
 {{URL_CONTEXT}}
 
-Catálogo de fotos e capturas reais tiradas do projeto (use capturas diferentes em cada página sempre que houver):
+Catálogo de fotos e capturas reais de telas, abas e diretórios do projeto (use índices diferentes para cobrir cada menu e aba):
 {{IMAGE_CATALOG}}
 
+{{CUSTOM_TEXTS_HINT}}
+
 Regras obrigatórias:
-1. Gere EXATAMENTE {{SLIDE_COUNT}} páginas no array "slides", seguindo rigorosamente esta ordem de layouts:
-   - Página 1: layout "cover" (Capa do álbum — captura principal do topo do projeto + visão geral do que a plataforma faz de melhor)
-   - Página 2: layout "overview" (Foto da seção seguinte + descrição detalhada da proposta e da experiência oferecida)
-   - Página 3: layout "highlights" (Foto de seção/recurso + descrição da tela + "highlights" com 3 grandes diferenciais do que a plataforma tem de melhor)
-   - Página 4: layout "gallery" (Foto em destaque do projeto + legenda detalhada + análise do produto/serviço exibido)
-   - Página 5: layout "metrics" (Foto de tela/seção + descrição da imagem + "metrics" com 3 fatos, números ou especificações reais visíveis no projeto)
-   - Página 6: layout "cta" (Foto final do projeto + síntese do que a plataforma tem de melhor e convite para acessar o link)
-2. Em TODAS as páginas, escolha o "imageIndex" correspondente do catálogo (evite repetir a mesma foto quando houver várias capturas diferentes) e preencha "imageCaption" descrevendo diretamente o que aparece nessa foto do projeto.
-3. No campo "body" e "subtitle" de cada página, conecte a captura exibida ao que o projeto/plataforma oferece de melhor, sem inventar dados falsos.
+1. Gere EXATAMENTE {{SLIDE_COUNT}} páginas no array "slides" seguindo esta estrutura de eBook:
+   - Página 1: layout "cover" (Capa completa do eBook com título marcante, subtítulo institucional, captura principal do topo e visão geral do projeto)
+   - Página 2: layout "toc" (Sumário Executivo / Visão de Conjunto apresentando a arquitetura do eBook e a proposta central do projeto)
+   - Páginas intermediárias (Páginas 3 até {{SLIDE_COUNT_MINUS_ONE}}): alterne de forma variada entre os layouts "directory", "overview", "highlights", "gallery" e "metrics", dedicando CADA página a uma aba, menu, seção ou diretório real capturado no catálogo (ex: /produtos, /recursos, /sobre, /precos, abas do painel). Preencha "routePath" com o nome da aba ou caminho do diretório (ex: "Menu Produtos · /produtos")!
+   - Última página ({{SLIDE_COUNT}}): layout "cta" (Conclusão do eBook, síntese do que a plataforma tem de melhor, próximos passos e convite para acessar o link oficial)
+2. Em TODAS as páginas, informe "imageIndex" (0-based, priorizando fotos/capturas distintas de cada menu e diretório) e "imageCaption" descrevendo exatamente o que aquela tela ou aba exibe.
+3. Escreva textos ricos e detalhados em "body" (3 a 5 frases completas) e liste de 3 a 4 pontos objetivos em "bullets". Para layouts "highlights", preencha 3 objetos em "highlights". Para layouts "metrics", preencha 3 objetos em "metrics" com fatos reais encontrados no projeto.
 4. Nunca use emojis, prefixos técnicos (como "// 01") ou texto todo em maiúsculas nos títulos.`;
 
 const DEFAULT_GEMINI_ARCHITECTURE: RuntimeGeminiArchitecture = {
-  primaryModel: 'gemini-4-hydrogen',
-  fallbackModel: 'gemini-3.5-flash-lite',
+  primaryModel: 'gemini-3.5-flash-lite',
+  fallbackModel: 'gemini-4-hydrogen',
   systemInstruction:
-    'Você cria álbuns de apresentação editoriais em português do Brasil em formato JSON estruturado, descrevendo cada foto do site e destacando o que a plataforma tem de melhor.',
+    'Você cria eBooks de apresentação detalhados em português do Brasil em JSON estruturado, analisando todos os diretórios, abas e menus capturados do projeto. Use SEMPRE acentuação ortográfica correta em português (ex: Apresentação, Sumário, Soluções, Preços, Próximos).',
   promptTemplate: DEFAULT_PROMPT_TEMPLATE,
   slideLayouts: [
-    'cover: Capa + foto principal e proposta de valor',
-    'overview: Visão geral + descrição da foto e experiência',
-    'highlights: 3 diferenciais que a plataforma tem de melhor + foto',
-    'gallery: Vitrine visual + análise da imagem',
-    'metrics: 3 especificações ou dados reais + foto',
-    'cta: Encerramento + foto e link oficial',
+    'cover: Capa completa do eBook com foto principal e link',
+    'toc: Sumário executivo e mapa dos capítulos do projeto',
+    'directory: Capítulo dedicado a um diretório ou menu específico',
+    'overview: Análise detalhada da experiência e proposta central',
+    'highlights: 3 a 4 diferenciais que a plataforma tem de melhor',
+    'gallery: Vitrine visual de aba ou módulo do sistema',
+    'metrics: Especificações, planos ou fatos reais do projeto',
+    'custom: Capítulo com texto personalizado e link inserido',
+    'cta: Encerramento do eBook com links oficiais',
   ],
   defaultStyle: 'editorial',
-  slideCount: 6,
+  slideCount: 10,
   enableUrlContextFallback: true,
   enableRetryFallback: true,
   apiEndpointPath: '/api/v1/generate-album',
@@ -300,7 +307,10 @@ function isTransientAiError(err: unknown): boolean {
     msg.includes('500') ||
     msg.includes('INTERNAL') ||
     msg.includes('RESOURCE_EXHAUSTED') ||
-    msg.includes('429')
+    msg.includes('429') ||
+    msg.includes('AI_CALL_TIMEOUT') ||
+    msg.includes('ETIMEDOUT') ||
+    msg.includes('fetch failed')
   );
 }
 
@@ -314,30 +324,38 @@ async function generateWithFallback(
   config: Record<string, unknown>,
   arch: RuntimeGeminiArchitecture
 ): Promise<{ response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>; modelUsed: string }> {
-  const plan: Array<{ model: string; retries: number }> = arch.enableRetryFallback
-    ? [
-        { model: arch.primaryModel || 'gemini-4-hydrogen', retries: 1 },
-        { model: arch.fallbackModel || 'gemini-3.5-flash-lite', retries: 2 },
-      ]
-    : [{ model: arch.primaryModel || 'gemini-4-hydrogen', retries: 1 }];
+  const primary = arch.primaryModel || 'gemini-3.5-flash-lite';
+  const secondary = arch.fallbackModel || 'gemini-3.1-flash-lite';
+  const orderedModels = arch.enableRetryFallback
+    ? Array.from(new Set([primary, secondary, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']))
+    : [primary];
   let lastError: unknown;
 
-  for (const step of plan) {
-    for (let attempt = 0; attempt < step.retries; attempt++) {
-      try {
-        const response = await ai.models.generateContent({
-          model: step.model,
+  for (const model of orderedModels) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('AI_CALL_TIMEOUT: 503 UNAVAILABLE')), 26000);
+      });
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model,
           contents,
           config,
-        });
-        return { response, modelUsed: step.model };
-      } catch (err) {
-        lastError = err;
-        if (!isTransientAiError(err)) {
-          throw err;
-        }
-        await sleep(350 * (attempt + 1));
+        }),
+        timeoutPromise,
+      ]);
+      return { response, modelUsed: model };
+    } catch (err) {
+      lastError = err;
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn(`[AI fallback] ${model} failed:`, errMsg.slice(0, 180));
+      if (!isTransientAiError(err)) {
+        throw err;
       }
+      await sleep(250);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -464,12 +482,12 @@ const screenshotStore = new Map<string, { buffer: Buffer; createdAt: number }>()
 
 function saveScreenshotBuffer(buffer: Buffer): string {
   // Embed compressed JPEG directly as a data URL so screenshots never 404 across restarts or multi-instance Cloud Run
-  if (buffer.byteLength <= 220 * 1024) {
+  if (buffer.byteLength <= 260 * 1024) {
     return `data:image/jpeg;base64,${buffer.toString('base64')}`;
   }
   const id = `cap_${crypto.randomBytes(8).toString('hex')}`;
   screenshotStore.set(id, { buffer, createdAt: Date.now() });
-  if (screenshotStore.size > 150) {
+  if (screenshotStore.size > 180) {
     const oldestKey = screenshotStore.keys().next().value;
     if (oldestKey) screenshotStore.delete(oldestKey);
   }
@@ -529,6 +547,29 @@ function isBlockedBrowserHost(hostname: string): boolean {
   return false;
 }
 
+interface ExtractedImageMeta {
+  url: string;
+  alt: string;
+  context: string;
+  routePath?: string;
+  menuLabel?: string;
+}
+
+interface DiscoveredNavDirectory {
+  url: string;
+  label: string;
+  path: string;
+}
+
+interface DirectoryTextCatalogEntry {
+  path: string;
+  menuLabel: string;
+  title: string;
+  headings: string[];
+  paragraphs: string[];
+  listItems: string[];
+}
+
 interface BrowserCaptureResult {
   screenshots: ExtractedImageMeta[];
   finalUrl: string;
@@ -539,12 +580,15 @@ interface BrowserCaptureResult {
   headings: string[];
   paragraphs: string[];
   listItems: string[];
+  directoryCatalog: DirectoryTextCatalogEntry[];
+  discoveredDirectories: DiscoveredNavDirectory[];
+  capturedRoutes: string[];
   rawTextLength: number;
 }
 
 async function captureProjectWithBrowser(
   targetUrl: URL,
-  desiredCount = 6
+  desiredCount = 10
 ): Promise<BrowserCaptureResult & { captureError?: string }> {
   const executablePath = findChromiumExecutable();
   if (!executablePath) {
@@ -558,12 +602,17 @@ async function captureProjectWithBrowser(
       headings: [],
       paragraphs: [],
       listItems: [],
+      directoryCatalog: [],
+      discoveredDirectories: [],
+      capturedRoutes: [],
       rawTextLength: 0,
       captureError: 'Chromium executable not found',
     };
   }
 
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+  const crawlDeadline = Date.now() + 22000;
+
   try {
     browser = await chromium.launch({
       executablePath,
@@ -616,14 +665,14 @@ async function captureProjectWithBrowser(
 
     await page.goto(targetUrl.toString(), {
       waitUntil: 'domcontentloaded',
-      timeout: 16000,
+      timeout: 15000,
     });
 
-    await page.waitForLoadState('networkidle', { timeout: 3500 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
     await page
       .waitForFunction(
         () => (document.body?.innerText || '').trim().length > 30 || document.images.length > 0,
-        { timeout: 3500 }
+        { timeout: 3000 }
       )
       .catch(() => {});
     await page
@@ -631,12 +680,12 @@ async function captureProjectWithBrowser(
         if (document.fonts && document.fonts.ready) {
           await Promise.race([
             document.fonts.ready,
-            new Promise((r) => setTimeout(r, 1200)),
+            new Promise((r) => setTimeout(r, 1000)),
           ]);
         }
       })
       .catch(() => {});
-    await sleep(550);
+    await sleep(450);
 
     const currentUrl = page.url();
     await validatePublicUrl(currentUrl);
@@ -684,35 +733,54 @@ async function captureProjectWithBrowser(
       const paragraphSet = new Set<string>();
       document.querySelectorAll('p').forEach((el) => {
         const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (t.length >= 24 && t.length <= 450) paragraphSet.add(t);
+        if (t.length >= 20 && t.length <= 500) paragraphSet.add(t);
       });
 
       const listSet = new Set<string>();
       document.querySelectorAll('main li, section li, ul li').forEach((el) => {
         const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (t.length >= 12 && t.length <= 200) listSet.add(t);
+        if (t.length >= 10 && t.length <= 240) listSet.add(t);
       });
 
       const origin = window.location.origin;
-      const navSet = new Set<string>();
-      document.querySelectorAll('header a[href], nav a[href], main a[href]').forEach((el) => {
+      const rootHost = window.location.hostname.replace(/^www\./, '').toLowerCase();
+      const currentNormPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+      const dirMap = new Map<string, { url: string; label: string; path: string }>();
+
+      const navElements = document.querySelectorAll(
+        'header a[href], nav a[href], aside a[href], [role="navigation"] a[href], main a[href], footer a[href]'
+      );
+      navElements.forEach((el) => {
+        if (dirMap.size >= 14) return;
         const href = el.getAttribute('href') || '';
-        if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) return;
+        if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return;
         try {
           const u = new URL(href, origin);
+          const uHost = u.hostname.replace(/^www\./, '').toLowerCase();
+          const uNormPath = (u.pathname || '/').replace(/\/+$/, '') || '/';
           if (
-            u.origin === origin &&
-            u.pathname !== window.location.pathname &&
-            !/login|signin|signup|auth|logout|privacy|terms|cookies/i.test(u.pathname)
+            uHost === rootHost &&
+            uNormPath !== currentNormPath &&
+            !/\.(pdf|zip|png|jpe?g|webp|svg|gif|mp4|xml|json)$/i.test(uNormPath) &&
+            !/login|signin|signup|register|auth|logout|privacy|privacidade|terms|termos|cookies|legal|gdpr/i.test(uNormPath)
           ) {
-            navSet.add(u.toString());
+            if (!dirMap.has(uNormPath)) {
+              const rawLabel = (el.textContent || el.getAttribute('aria-label') || el.getAttribute('title') || '')
+                .replace(/\s+/g, ' ')
+                .trim();
+              const fallbackLabel = uNormPath.split('/').filter(Boolean).pop() || uNormPath;
+              dirMap.set(uNormPath, {
+                url: u.toString(),
+                label: (rawLabel || fallbackLabel).slice(0, 60),
+                path: uNormPath,
+              });
+            }
           }
         } catch {
           // Ignore malformed href
         }
       });
 
-      // Detect if an inner container scrolls (common in SaaS/React dashboard shells)
       let innerScrollHeight = 0;
       const allContainers = document.querySelectorAll('main, [role="main"], div');
       for (const el of Array.from(allContainers)) {
@@ -733,15 +801,16 @@ async function captureProjectWithBrowser(
         siteName,
         description,
         themeColor,
-        headings: Array.from(headingSet).slice(0, 20),
-        paragraphs: Array.from(paragraphSet).slice(0, 20),
-        listItems: Array.from(listSet).slice(0, 20),
+        headings: Array.from(headingSet).slice(0, 24),
+        paragraphs: Array.from(paragraphSet).slice(0, 24),
+        listItems: Array.from(listSet).slice(0, 24),
         scrollHeight: Math.max(
           document.documentElement.scrollHeight || document.body.scrollHeight || 720,
           innerScrollHeight
         ),
         useInnerScroll: (document.documentElement.scrollHeight - window.innerHeight < 220) && innerScrollHeight > 0,
-        navLinks: Array.from(navSet).slice(0, 5),
+        navDirectories: Array.from(dirMap.values()).slice(0, 8),
+        homePath: currentNormPath,
       };
     });
 
@@ -751,20 +820,31 @@ async function captureProjectWithBrowser(
 
     const screenshots: ExtractedImageMeta[] = [];
     const seenHashes = new Set<string>();
-    const targetCount = Math.min(8, Math.max(2, desiredCount));
+    const directoryCatalog: DirectoryTextCatalogEntry[] = [
+      {
+        path: domMeta.homePath || '/',
+        menuLabel: 'Página Inicial',
+        title: domMeta.title,
+        headings: domMeta.headings.slice(0, 12),
+        paragraphs: domMeta.paragraphs.slice(0, 12),
+        listItems: domMeta.listItems.slice(0, 12),
+      },
+    ];
+    const capturedRoutes: string[] = [domMeta.homePath || '/'];
+    const maxTotalShots = Math.min(14, Math.max(6, desiredCount + 2));
 
+    // A) Capture 2 to 3 key scroll sections on the main landing page (Hero, Core Section, Lower Showcase)
     const maxScroll = Math.max(0, domMeta.scrollHeight - 720);
-    const scrollStops =
-      maxScroll < 220
+    const homeScrollStops =
+      maxScroll < 250
         ? [0]
-        : Array.from({ length: targetCount }, (_, idx) =>
-            Math.round((maxScroll * idx) / Math.max(1, targetCount - 1))
-          );
+        : maxScroll < 1400
+          ? [0, Math.round(maxScroll * 0.55)]
+          : [0, Math.round(maxScroll * 0.36), Math.round(maxScroll * 0.72)];
 
-    const uniqueStops = Array.from(new Set(scrollStops));
-
-    for (let i = 0; i < uniqueStops.length && screenshots.length < targetCount; i++) {
-      const y = uniqueStops[i];
+    for (let i = 0; i < homeScrollStops.length && screenshots.length < maxTotalShots; i++) {
+      if (Date.now() > crawlDeadline) break;
+      const y = homeScrollStops[i];
       await page.evaluate(
         ({ scrollY, innerMode }) => {
           if (innerMode) {
@@ -792,7 +872,7 @@ async function captureProjectWithBrowser(
         },
         { scrollY: y, innerMode: domMeta.useInnerScroll }
       );
-      await sleep(320);
+      await sleep(260);
 
       const viewportInfo = await page.evaluate(() => {
         const visibleHeadings: string[] = [];
@@ -813,121 +893,239 @@ async function captureProjectWithBrowser(
         });
         return {
           heading: visibleHeadings[0] || '',
-          snippet: visibleTexts.slice(0, 2).join(' — ').slice(0, 240),
+          snippet: visibleTexts.slice(0, 2).join(' — ').slice(0, 260),
         };
       });
 
       const buffer = await page.screenshot({
         type: 'jpeg',
-        quality: 74,
+        quality: 68,
         animations: 'disabled',
-        timeout: 6000,
+        timeout: 5500,
       });
       const hash = sha256Hex(buffer.toString('base64'));
       if (seenHashes.has(hash)) continue;
       seenHashes.add(hash);
 
-      const shotUrl = saveScreenshotBuffer(buffer);
-      const sectionName =
+      const sectionLabel =
         i === 0
-          ? 'Topo / Tela inicial do projeto'
-          : i === uniqueStops.length - 1
-            ? 'Rodapé / Chamada final do projeto'
-            : `Seção ${i + 1} do projeto`;
+          ? 'Topo / Tela Inicial'
+          : i === 1
+            ? 'Recursos em Destaque'
+            : 'Vitrine Complementar';
 
       screenshots.push({
-        url: shotUrl,
+        url: saveScreenshotBuffer(buffer),
         alt: viewportInfo.heading
-          ? `Captura real do projeto (${sectionName}): ${viewportInfo.heading}`
-          : `Captura real do projeto — ${sectionName}`,
+          ? `Captura real (${sectionLabel}): ${viewportInfo.heading}`
+          : `Captura real do projeto — ${sectionLabel}`,
         context:
           [viewportInfo.heading, viewportInfo.snippet].filter(Boolean).join(' · ') ||
-          `${sectionName} de ${domMeta.siteName}`,
+          `${sectionLabel} de ${domMeta.siteName}`,
+        routePath: domMeta.homePath || '/',
+        menuLabel: sectionLabel,
       });
     }
 
-    // If main page had few scroll stops, capture internal pages or clickable tabs of the project
-    if (screenshots.length < targetCount && domMeta.navLinks.length > 0) {
-      for (const subUrl of domMeta.navLinks) {
-        if (screenshots.length >= targetCount) break;
-        try {
-          await validatePublicUrl(subUrl);
-          await page.goto(subUrl, { waitUntil: 'domcontentloaded', timeout: 7500 });
-          await page.waitForLoadState('networkidle', { timeout: 1500 }).catch(() => {});
-          await sleep(350);
-
-          const subInfo = await page.evaluate(() => {
-            const heading =
-              (document.querySelector('h1, h2')?.textContent || '').replace(/\s+/g, ' ').trim() ||
-              (document.title || '').replace(/\s+/g, ' ').trim();
-            const snippet = (document.querySelector('main p, section p, p')?.textContent || '')
-              .replace(/\s+/g, ' ')
-              .trim()
-              .slice(0, 220);
-            return { heading, snippet, path: window.location.pathname };
-          });
-
-          const buffer = await page.screenshot({
-            type: 'jpeg',
-            quality: 74,
-            animations: 'disabled',
-            timeout: 6000,
-          });
-          const hash = sha256Hex(buffer.toString('base64'));
-          if (seenHashes.has(hash)) continue;
-          seenHashes.add(hash);
-
-          const shotUrl = saveScreenshotBuffer(buffer);
-          screenshots.push({
-            url: shotUrl,
-            alt: `Captura real da página ${subInfo.path}: ${subInfo.heading}`,
-            context: [subInfo.heading, subInfo.snippet].filter(Boolean).join(' · '),
-          });
-        } catch {
-          // Skip failing subpage
-        }
-      }
-    }
-
-    // Interactive tab fallback if a single-screen SPA still has < targetCount screenshots
-    if (screenshots.length < targetCount) {
+    // B) Click interactive tabs & menu buttons on the main page (captures every tab!)
+    if (Date.now() < crawlDeadline && screenshots.length < maxTotalShots) {
       try {
-        await page.goto(currentUrl, { waitUntil: 'domcontentloaded', timeout: 8000 });
-        await sleep(350);
-        const tabLocators = page.locator('[role="tab"], nav button, aside button');
-        const tabCount = Math.min(6, await tabLocators.count());
-        for (let t = 0; t < tabCount && screenshots.length < targetCount; t++) {
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })).catch(() => {});
+        await sleep(200);
+        const tabLocators = page.locator('[role="tab"], [data-tab], [aria-controls], nav button, aside button, .tabs button');
+        const tabCount = Math.min(8, await tabLocators.count());
+        let capturedTabs = 0;
+        for (let t = 0; t < tabCount && capturedTabs < 4 && screenshots.length < maxTotalShots; t++) {
+          if (Date.now() > crawlDeadline) break;
           const btn = tabLocators.nth(t);
           if (!(await btn.isVisible().catch(() => false))) continue;
-          const label = ((await btn.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
-          if (!label || label.length > 40) continue;
+          const label = ((await btn.innerText().catch(() => '')) || (await btn.getAttribute('aria-label').catch(() => '')) || '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (!label || label.length > 42 || /menu|fechar|close|cookie|login|entrar/i.test(label)) continue;
+
           await btn.click({ timeout: 2000 }).catch(() => {});
-          await sleep(350);
+          await sleep(340);
+
+          const tabContent = await page.evaluate(() => {
+            const visibleH: string[] = [];
+            document.querySelectorAll('h1, h2, h3').forEach((el) => {
+              const r = el.getBoundingClientRect();
+              if (r.bottom > 20 && r.top < 700 && r.height > 0) {
+                const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                if (txt.length >= 4) visibleH.push(txt);
+              }
+            });
+            const visibleP: string[] = [];
+            document.querySelectorAll('p, li').forEach((el) => {
+              const r = el.getBoundingClientRect();
+              if (r.bottom > 20 && r.top < 700 && r.height > 0) {
+                const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                if (txt.length >= 20) visibleP.push(txt);
+              }
+            });
+            return {
+              heading: visibleH[0] || '',
+              paragraphs: visibleP.slice(0, 4),
+            };
+          });
+
           const buffer = await page.screenshot({
             type: 'jpeg',
-            quality: 74,
+            quality: 68,
             animations: 'disabled',
-            timeout: 6000,
+            timeout: 5500,
           });
           const hash = sha256Hex(buffer.toString('base64'));
           if (seenHashes.has(hash)) continue;
           seenHashes.add(hash);
+          capturedTabs++;
+
+          const routeLabel = `Aba "${label}"`;
+          capturedRoutes.push(routeLabel);
+          directoryCatalog.push({
+            path: routeLabel,
+            menuLabel: label,
+            title: tabContent.heading || label,
+            headings: tabContent.heading ? [tabContent.heading] : [],
+            paragraphs: tabContent.paragraphs,
+            listItems: [],
+          });
+
           screenshots.push({
             url: saveScreenshotBuffer(buffer),
-            alt: `Captura real da aba/visão "${label}" do projeto`,
-            context: `Tela "${label}" de ${domMeta.siteName}`,
+            alt: `Captura real da aba/menu "${label}": ${tabContent.heading || domMeta.siteName}`,
+            context: [label, tabContent.heading, tabContent.paragraphs[0]].filter(Boolean).join(' · ').slice(0, 260),
+            routePath: routeLabel,
+            menuLabel: label,
           });
         }
       } catch {
-        // Ignore interactive tab errors
+        // Ignore tab interaction errors
       }
     }
+
+    // C) Crawl into discovered internal directories / menu pages (up to 6 distinct directories!)
+    const extraHeadings = [...domMeta.headings];
+    const extraParagraphs = [...domMeta.paragraphs];
+    const extraListItems = [...domMeta.listItems];
+
+    for (const dir of domMeta.navDirectories.slice(0, 6)) {
+      if (Date.now() > crawlDeadline || screenshots.length >= maxTotalShots) break;
+      try {
+        await validatePublicUrl(dir.url);
+        await page.goto(dir.url, { waitUntil: 'domcontentloaded', timeout: 7500 });
+        await page.waitForLoadState('networkidle', { timeout: 1400 }).catch(() => {});
+        await page
+          .evaluate(() => {
+            const selectors = ['#onetrust-banner-sdk', '#CybotCookiebotDialog', '[id*="cookie-banner"]', '[class*="cookie-banner"]'];
+            for (const sel of selectors) {
+              document.querySelectorAll(sel).forEach((el) => {
+                (el as HTMLElement).style.setProperty('display', 'none', 'important');
+              });
+            }
+          })
+          .catch(() => {});
+        await sleep(320);
+
+        const subInfo = await page.evaluate(() => {
+          const title = (document.title || '').replace(/\s+/g, ' ').trim();
+          const hSet = new Set<string>();
+          document.querySelectorAll('h1, h2, h3').forEach((el) => {
+            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (t.length >= 4 && t.length <= 180) hSet.add(t);
+          });
+          const pSet = new Set<string>();
+          document.querySelectorAll('main p, section p, article p, p').forEach((el) => {
+            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (t.length >= 22 && t.length <= 450) pSet.add(t);
+          });
+          const lSet = new Set<string>();
+          document.querySelectorAll('main li, section li, ul li').forEach((el) => {
+            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (t.length >= 10 && t.length <= 220) lSet.add(t);
+          });
+          return {
+            title,
+            path: window.location.pathname || '/',
+            headings: Array.from(hSet).slice(0, 8),
+            paragraphs: Array.from(pSet).slice(0, 8),
+            listItems: Array.from(lSet).slice(0, 8),
+          };
+        });
+
+        extraHeadings.push(...subInfo.headings);
+        extraParagraphs.push(...subInfo.paragraphs);
+        extraListItems.push(...subInfo.listItems);
+
+        const dirLabel = dir.label || subInfo.headings[0] || subInfo.path;
+        capturedRoutes.push(`${dirLabel} (${subInfo.path})`);
+        directoryCatalog.push({
+          path: subInfo.path,
+          menuLabel: dirLabel,
+          title: subInfo.title || subInfo.headings[0] || dirLabel,
+          headings: subInfo.headings,
+          paragraphs: subInfo.paragraphs,
+          listItems: subInfo.listItems,
+        });
+
+        const buffer = await page.screenshot({
+          type: 'jpeg',
+          quality: 68,
+          animations: 'disabled',
+          timeout: 5500,
+        });
+        const hash = sha256Hex(buffer.toString('base64'));
+        if (!seenHashes.has(hash)) {
+          seenHashes.add(hash);
+          screenshots.push({
+            url: saveScreenshotBuffer(buffer),
+            alt: `Menu "${dirLabel}" (${subInfo.path}): ${subInfo.headings[0] || subInfo.title || domMeta.siteName}`,
+            context: [dirLabel, subInfo.headings[0], subInfo.paragraphs[0]].filter(Boolean).join(' · ').slice(0, 260),
+            routePath: `${dirLabel} · ${subInfo.path}`,
+            menuLabel: dirLabel,
+          });
+        }
+
+        // If this directory page is tall and we still have plenty of time + slots, capture a mid-scroll view too
+        if (screenshots.length < maxTotalShots - 2 && Date.now() + 5000 < crawlDeadline) {
+          const subHeight = await page.evaluate(() => document.documentElement.scrollHeight || 0).catch(() => 0);
+          if (subHeight > 1500) {
+            await page.evaluate(() => window.scrollTo({ top: 760, behavior: 'instant' as ScrollBehavior })).catch(() => {});
+            await sleep(220);
+            const midBuf = await page.screenshot({
+              type: 'jpeg',
+              quality: 68,
+              animations: 'disabled',
+              timeout: 5000,
+            });
+            const midHash = sha256Hex(midBuf.toString('base64'));
+            if (!seenHashes.has(midHash)) {
+              seenHashes.add(midHash);
+              screenshots.push({
+                url: saveScreenshotBuffer(midBuf),
+                alt: `Detalhes de "${dirLabel}" (${subInfo.path})`,
+                context: [dirLabel, subInfo.headings[1] || subInfo.headings[0], subInfo.paragraphs[1] || subInfo.paragraphs[0]].filter(Boolean).join(' · ').slice(0, 260),
+                routePath: `${dirLabel} · ${subInfo.path}`,
+                menuLabel: `${dirLabel} (Detalhes)`,
+              });
+            }
+          }
+        }
+      } catch {
+        // Skip failing subpage directory
+      }
+    }
+
+    const dedupHeadings = Array.from(new Set(extraHeadings)).slice(0, 48);
+    const dedupParagraphs = Array.from(new Set(extraParagraphs)).slice(0, 48);
+    const dedupListItems = Array.from(new Set(extraListItems)).slice(0, 40);
 
     const rawTextLength =
       domMeta.title.length +
       domMeta.description.length +
-      domMeta.headings.join(' ').length +
-      domMeta.paragraphs.join(' ').length;
+      dedupHeadings.join(' ').length +
+      dedupParagraphs.join(' ').length;
 
     return {
       screenshots,
@@ -936,9 +1134,12 @@ async function captureProjectWithBrowser(
       siteName: domMeta.siteName,
       description: domMeta.description,
       themeColor: /^#[0-9a-fA-F]{6}$/.test(domMeta.themeColor) ? domMeta.themeColor : '#2563EB',
-      headings: domMeta.headings,
-      paragraphs: domMeta.paragraphs,
-      listItems: domMeta.listItems,
+      headings: dedupHeadings,
+      paragraphs: dedupParagraphs,
+      listItems: dedupListItems,
+      directoryCatalog,
+      discoveredDirectories: domMeta.navDirectories,
+      capturedRoutes: Array.from(new Set(capturedRoutes)),
       rawTextLength,
     };
   } catch (err) {
@@ -954,6 +1155,9 @@ async function captureProjectWithBrowser(
       headings: [],
       paragraphs: [],
       listItems: [],
+      directoryCatalog: [],
+      discoveredDirectories: [],
+      capturedRoutes: [],
       rawTextLength: 0,
       captureError: msg.slice(0, 220),
     };
@@ -962,12 +1166,6 @@ async function captureProjectWithBrowser(
       await browser.close().catch(() => {});
     }
   }
-}
-
-interface ExtractedImageMeta {
-  url: string;
-  alt: string;
-  context: string;
 }
 
 interface ScrapedSiteData {
@@ -983,6 +1181,7 @@ interface ScrapedSiteData {
   headings: string[];
   paragraphs: string[];
   listItems: string[];
+  navLinks: DiscoveredNavDirectory[];
   rawTextLength: number;
 }
 
@@ -1134,9 +1333,39 @@ async function scrapeWebsite(targetUrl: URL): Promise<ScrapedSiteData | null> {
       }
     });
 
-    const headings = Array.from(headingSet).slice(0, 24);
-    const paragraphs = Array.from(paragraphSet).slice(0, 24);
-    const listItems = Array.from(listSet).slice(0, 24);
+    const navLinkMap = new Map<string, DiscoveredNavDirectory>();
+    const rootHost = finalParsed.hostname.replace(/^www\./, '').toLowerCase();
+    const basePath = (finalParsed.pathname || '/').replace(/\/+$/, '') || '/';
+    $('header a[href], nav a[href], aside a[href], main a[href], footer a[href]').each((_, el) => {
+      if (navLinkMap.size >= 10) return;
+      const href = $(el).attr('href') || '';
+      if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return;
+      const abs = resolveAbsoluteUrl(href, finalUrl);
+      if (!abs) return;
+      try {
+        const u = new URL(abs);
+        const uHost = u.hostname.replace(/^www\./, '').toLowerCase();
+        const uPath = (u.pathname || '/').replace(/\/+$/, '') || '/';
+        if (
+          uHost === rootHost &&
+          uPath !== basePath &&
+          !/\.(pdf|zip|png|jpe?g|webp|svg|gif|mp4|xml|json)$/i.test(uPath) &&
+          !/login|signin|signup|register|auth|logout|privacy|privacidade|terms|termos|cookies|legal|gdpr/i.test(uPath)
+        ) {
+          if (!navLinkMap.has(uPath)) {
+            const label = $(el).text().replace(/\s+/g, ' ').trim().slice(0, 60);
+            const fallbackLabel = uPath.split('/').filter(Boolean).pop() || uPath;
+            navLinkMap.set(uPath, { url: u.toString(), label: label || fallbackLabel, path: uPath });
+          }
+        }
+      } catch {
+        // Ignore malformed href
+      }
+    });
+
+    const headings = Array.from(headingSet).slice(0, 28);
+    const paragraphs = Array.from(paragraphSet).slice(0, 28);
+    const listItems = Array.from(listSet).slice(0, 28);
 
     const rawTextLength =
       title.length +
@@ -1157,6 +1386,7 @@ async function scrapeWebsite(targetUrl: URL): Promise<ScrapedSiteData | null> {
       headings,
       paragraphs,
       listItems,
+      navLinks: Array.from(navLinkMap.values()).slice(0, 6),
       rawTextLength,
     };
   } catch {
@@ -1170,26 +1400,27 @@ const albumResponseSchema = {
   type: Type.OBJECT,
   properties: {
     siteName: { type: Type.STRING, description: 'Nome curto da marca ou site.' },
-    tagline: { type: Type.STRING, description: 'Frase curta de posicionamento (máx 14 palavras).' },
+    tagline: { type: Type.STRING, description: 'Frase curta de posicionamento do projeto (máx 16 palavras).' },
     accentColor: { type: Type.STRING, description: 'Cor hexadecimal de destaque da marca (ex: #2563EB).' },
     slides: {
       type: Type.ARRAY,
-      description: 'Exatamente 6 páginas de álbum de apresentação em português, todas com foto + descrição do que a foto mostra e do que a plataforma tem de melhor.',
+      description: 'Páginas do eBook de apresentação em português, unindo capturas reais de cada tela/aba/diretório com explicações detalhadas.',
       items: {
         type: Type.OBJECT,
         properties: {
           layout: {
             type: Type.STRING,
-            description: 'Um de: cover, overview, highlights, gallery, metrics, cta',
+            description: 'Um de: cover, toc, directory, overview, highlights, gallery, metrics, custom, cta',
           },
-          kicker: { type: Type.STRING, description: 'Subtítulo curto de seção (2 a 4 palavras).' },
-          title: { type: Type.STRING, description: 'Título editorial claro e direto (4 a 10 palavras).' },
-          subtitle: { type: Type.STRING, description: 'Subtítulo explicativo conectando a foto ao melhor da plataforma.' },
-          body: { type: Type.STRING, description: 'Texto descrevendo o que a foto apresenta e o que a plataforma/site tem de melhor nesse ponto (2 a 4 frases).' },
+          kicker: { type: Type.STRING, description: 'Subtítulo curto de capítulo (2 a 5 palavras).' },
+          routePath: { type: Type.STRING, description: 'Caminho do diretório ou nome da aba/menu capturado (ex: "/produtos" ou "Aba Recursos").' },
+          title: { type: Type.STRING, description: 'Título editorial claro e direto (4 a 11 palavras).' },
+          subtitle: { type: Type.STRING, description: 'Subtítulo explicativo conectando a foto da tela/menu ao melhor da plataforma.' },
+          body: { type: Type.STRING, description: 'Texto detalhado de eBook (3 a 5 frases) explicando o conteúdo da tela, diretório ou recurso e os diferenciais reais.' },
           bullets: {
             type: Type.ARRAY,
             items: { type: Type.STRING },
-            description: 'Lista de 3 pontos objetivos destacando os benefícios visíveis nessa foto/seção.',
+            description: 'Lista de 3 a 4 pontos objetivos detalhando o que está visível nessa página ou diretório.',
           },
           highlights: {
             type: Type.ARRAY,
@@ -1214,15 +1445,15 @@ const albumResponseSchema = {
               },
               required: ['value', 'label', 'detail'],
             },
-            description: 'Para layout metrics: 3 fatos, números ou especificações reais do site.',
+            description: 'Para layout metrics: 3 fatos, especificações ou planos reais do projeto.',
           },
           imageIndex: {
             type: Type.INTEGER,
-            description: 'Índice da imagem extraída (0-based) escolhida para esta página.',
+            description: 'Índice da captura/imagem do catálogo (0-based) correspondente a esta aba ou diretório.',
           },
           imageCaption: {
             type: Type.STRING,
-            description: 'Legenda curta descrevendo exatamente o que aparece nesta foto.',
+            description: 'Legenda detalhada descrevendo exatamente o que aparece nesta foto do projeto.',
           },
         },
         required: ['layout', 'kicker', 'title', 'subtitle', 'body', 'bullets', 'imageCaption'],
@@ -1407,38 +1638,114 @@ async function startServer() {
       return;
     }
 
+    const rawEbookAuthor = typeof req.body?.ebookAuthor === 'string' ? req.body.ebookAuthor.trim().slice(0, 140) : '';
+    const rawCustomTextsInput = Array.isArray(req.body?.customTexts) ? req.body.customTexts : [];
+    const customTexts: Array<{ id: string; title: string; body: string; link?: string }> = [];
+    for (let i = 0; i < Math.min(6, rawCustomTextsInput.length); i++) {
+      const item = rawCustomTextsInput[i];
+      if (!item || typeof item !== 'object') continue;
+      const tTitle = typeof item.title === 'string' ? item.title.trim().slice(0, 120) : '';
+      const tBody = typeof item.body === 'string' ? item.body.trim().slice(0, 2200) : '';
+      let tLink = typeof item.link === 'string' ? item.link.trim().slice(0, 400) : '';
+      if (tLink && !/^https?:\/\//i.test(tLink)) {
+        tLink = `https://${tLink}`;
+      }
+      if (tTitle || tBody) {
+        customTexts.push({
+          id: typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 60) : `custom-${i + 1}`,
+          title: tTitle || `Apresentação Complementar ${customTexts.length + 1}`,
+          body: tBody || tTitle,
+          ...(tLink ? { link: tLink } : {}),
+        });
+      }
+    }
+
     let usedModel = arch.primaryModel;
 
     try {
+      const targetBrowserShots = Math.min(12, Math.max(8, arch.slideCount || 10));
       const [scrapedHtml, browserCapture] = await Promise.all([
         scrapeWebsite(validUrl),
-        captureProjectWithBrowser(validUrl, arch.slideCount || 6),
+        captureProjectWithBrowser(validUrl, targetBrowserShots),
       ]);
 
       const finalUrl = browserCapture?.finalUrl || scrapedHtml?.finalUrl || validUrl.toString();
       const domain = scrapedHtml?.domain || validUrl.hostname.replace(/^www\./, '');
       const styleGuide = getStyleInstruction(style);
 
+      // Pull extra HTML content from discovered internal directories not yet covered by browser crawl
+      const directoryCatalog: DirectoryTextCatalogEntry[] = [...(browserCapture?.directoryCatalog || [])];
+      const visitedPaths = new Set(directoryCatalog.map((d) => d.path.replace(/\/+$/, '') || '/'));
+      const candidateSubLinks = (scrapedHtml?.navLinks || []).filter(
+        (lnk) => !visitedPaths.has(lnk.path.replace(/\/+$/, '') || '/')
+      );
+
+      const extraSubScrapes =
+        candidateSubLinks.length > 0
+          ? await Promise.all(
+              candidateSubLinks.slice(0, 4).map(async (lnk) => {
+                try {
+                  const subUrl = await validatePublicUrl(lnk.url);
+                  const subData = await scrapeWebsite(subUrl);
+                  return subData ? { lnk, subData } : null;
+                } catch {
+                  return null;
+                }
+              })
+            )
+          : [];
+
+      const extraSubHeadings: string[] = [];
+      const extraSubParagraphs: string[] = [];
+      const extraSubLists: string[] = [];
+      const extraSubImages: ExtractedImageMeta[] = [];
+
+      for (const entry of extraSubScrapes) {
+        if (!entry) continue;
+        const { lnk, subData } = entry;
+        extraSubHeadings.push(...subData.headings);
+        extraSubParagraphs.push(...subData.paragraphs);
+        extraSubLists.push(...subData.listItems);
+        directoryCatalog.push({
+          path: lnk.path,
+          menuLabel: lnk.label,
+          title: subData.title,
+          headings: subData.headings.slice(0, 8),
+          paragraphs: subData.paragraphs.slice(0, 8),
+          listItems: subData.listItems.slice(0, 8),
+        });
+        if (subData.ogImage) {
+          extraSubImages.push({
+            url: subData.ogImage,
+            alt: `Menu "${lnk.label}" (${lnk.path}): ${subData.title}`,
+            context: `${lnk.label} · ${subData.description || subData.paragraphs[0] || subData.title}`,
+            routePath: `${lnk.label} · ${lnk.path}`,
+            menuLabel: lnk.label,
+          });
+        }
+      }
+
       const mergedHeadings = Array.from(
-        new Set([...(browserCapture?.headings || []), ...(scrapedHtml?.headings || [])])
-      ).slice(0, 26);
+        new Set([...(browserCapture?.headings || []), ...(scrapedHtml?.headings || []), ...extraSubHeadings])
+      ).slice(0, 50);
       const mergedParagraphs = Array.from(
-        new Set([...(browserCapture?.paragraphs || []), ...(scrapedHtml?.paragraphs || [])])
-      ).slice(0, 26);
+        new Set([...(browserCapture?.paragraphs || []), ...(scrapedHtml?.paragraphs || []), ...extraSubParagraphs])
+      ).slice(0, 50);
       const mergedListItems = Array.from(
-        new Set([...(browserCapture?.listItems || []), ...(scrapedHtml?.listItems || [])])
-      ).slice(0, 24);
+        new Set([...(browserCapture?.listItems || []), ...(scrapedHtml?.listItems || []), ...extraSubLists])
+      ).slice(0, 40);
       const mergedTextLen = Math.max(
         scrapedHtml?.rawTextLength || 0,
-        browserCapture?.rawTextLength || 0
+        browserCapture?.rawTextLength || 0,
+        mergedHeadings.join(' ').length + mergedParagraphs.join(' ').length
       );
 
       let urlContextSummary = '';
-      if (arch.enableUrlContextFallback && mergedTextLen < 180) {
+      if (arch.enableUrlContextFallback && mergedTextLen < 220) {
         try {
           const contextResp = await generateWithFallback(
             ai,
-            `Acesse e analise o site ${validUrl.toString()}. Extraia informações reais e detalhadas sobre: nome da marca/projeto, proposta principal, produtos/serviços oferecidos, diferenciais, público-alvo, dados ou especificações visíveis e chamada para ação. Responda em português de forma factual e estruturada.`,
+            `Acesse e analise profundamente o site ${validUrl.toString()} e suas páginas principais. Extraia informações reais e detalhadas sobre: nome da marca/projeto, proposta principal, produtos/serviços oferecidos, páginas do menu, diferenciais, público-alvo, dados ou especificações visíveis e chamada para ação. Responda em português de forma factual e estruturada.`,
             {
               tools: [{ urlContext: {} }],
             },
@@ -1473,9 +1780,10 @@ async function startServer() {
         return;
       }
 
-      // Prioritize real captured screenshots of the project, then append extracted site images (or external screenshot fallback if Chromium unavailable)
+      // Prioritize real captured screenshots of tabs, menus & directories, then extracted site images
       const combinedRawImages: ExtractedImageMeta[] = [
         ...(browserCapture?.screenshots || []),
+        ...extraSubImages,
         ...(scrapedHtml?.images || []),
       ];
 
@@ -1494,51 +1802,72 @@ async function startServer() {
                 url: `data:${cType};base64,${buf.toString('base64')}`,
                 alt: `Captura de tela do projeto ${domain}`,
                 context: `Visualização da página inicial de ${domain}`,
+                routePath: '/',
+                menuLabel: 'Página Inicial',
               });
             }
           }
         } catch {
-          // Fall back to proxied URL if direct download failed
+          // Fall back to external screenshot URL if fetch fails
         }
         if (combinedRawImages.length === 0) {
           combinedRawImages.push({
             url: `https://image.thum.io/get/width/1280/crop/720/noanimate/${finalUrl}`,
             alt: `Captura externa do projeto ${domain}`,
             context: `Visualização da página inicial de ${domain}`,
+            routePath: '/',
+            menuLabel: 'Página Inicial',
           });
         }
       }
 
       const imageCatalog = combinedRawImages
-        .slice(0, 14)
+        .slice(0, 18)
         .map(
           (img, idx) =>
-            `[${idx}] Origem: ${img.url.startsWith('data:') || img.url.startsWith('/api/screenshot/') ? 'Captura real tirada da tela do projeto' : 'Imagem extraída da página'} | Descrição: ${img.alt} | Contexto visível: ${img.context}`
+            `[${idx}] ${img.routePath ? `Rota/Aba: ${img.routePath} | ` : ''}${img.menuLabel ? `Menu: ${img.menuLabel} | ` : ''}Origem: ${img.url.startsWith('data:') || img.url.startsWith('/api/screenshot/') ? 'Captura real da tela' : 'Imagem da página'} | Descrição: ${img.alt} | Contexto: ${img.context}`
         )
         .join('\n');
 
+      const directorySectionText = directoryCatalog
+        .slice(0, 8)
+        .map((dir) => {
+          const h = dir.headings.slice(0, 4).join(' | ').slice(0, 260);
+          const p = dir.paragraphs.slice(0, 3).join(' ').slice(0, 420);
+          const l = dir.listItems.slice(0, 4).join('; ').slice(0, 260);
+          return `Diretório/Aba "${dir.menuLabel}" (${dir.path}) — Título: ${dir.title}\n  Tópicos: ${h || '-'}\n  Conteúdo: ${p || '-'}\n  Itens: ${l || '-'}`;
+        })
+        .join('\n\n');
+
       const contentSections = [
-        mergedHeadings.length > 0
-          ? `Títulos e seções encontradas no projeto:\n- ${mergedHeadings.join('\n- ')}`
-          : '',
-        mergedParagraphs.length > 0
-          ? `Trechos de conteúdo extraídos do projeto:\n- ${mergedParagraphs.join('\n- ')}`
-          : '',
-        mergedListItems.length > 0
-          ? `Itens e recursos listados no projeto:\n- ${mergedListItems.join('\n- ')}`
-          : '',
+        directorySectionText ? `Páginas, abas e diretórios explorados do projeto:\n${directorySectionText}` : '',
+        mergedHeadings.length > 0 ? `Principais títulos encontrados:\n- ${mergedHeadings.slice(0, 16).join('\n- ')}` : '',
+        mergedParagraphs.length > 0 ? `Trechos detalhados do projeto:\n- ${mergedParagraphs.slice(0, 12).map((t) => t.slice(0, 260)).join('\n- ')}` : '',
+        mergedListItems.length > 0 ? `Recursos e itens listados:\n- ${mergedListItems.slice(0, 14).join('\n- ')}` : '',
       ]
         .filter(Boolean)
         .join('\n\n');
+
+      const customTextsHint =
+        customTexts.length > 0
+          ? `Textos personalizados adicionais fornecidos pelo autor para compor o eBook (considere-os na capa/sumário/conclusão):\n${customTexts
+              .map((ct, idx) => `(${idx + 1}) ${ct.title}: ${ct.body.slice(0, 300)}${ct.link ? ` [Link: ${ct.link}]` : ''}`)
+              .join('\n')}`
+          : '';
 
       const siteNameDetected = browserCapture?.siteName || scrapedHtml?.siteName || domain;
       const pageTitleDetected = browserCapture?.title || scrapedHtml?.title || domain;
       const descriptionDetected = browserCapture?.description || scrapedHtml?.description || 'Não informada';
       const themeColorDetected = browserCapture?.themeColor || scrapedHtml?.themeColor || '#2563EB';
 
+      const capturedCount = browserCapture?.screenshots.length || 0;
+      const maxAiChapters = Math.max(6, Math.min(12, Math.max(arch.slideCount || 10, Math.min(12, Math.max(8, capturedCount + 2)))));
+      const aiSlideTarget = Math.min(maxAiChapters, Math.max(6, 16 - customTexts.length));
+
       const template = arch.promptTemplate || DEFAULT_PROMPT_TEMPLATE;
       const prompt = template
-        .replace(/\{\{SLIDE_COUNT\}\}/g, String(arch.slideCount || 6))
+        .replace(/\{\{SLIDE_COUNT\}\}/g, String(aiSlideTarget))
+        .replace(/\{\{SLIDE_COUNT_MINUS_ONE\}\}/g, String(Math.max(2, aiSlideTarget - 1)))
         .replace(/\{\{STYLE_GUIDE\}\}/g, styleGuide)
         .replace(/\{\{SITE_URL\}\}/g, finalUrl)
         .replace(/\{\{DOMAIN\}\}/g, domain)
@@ -1546,9 +1875,11 @@ async function startServer() {
         .replace(/\{\{PAGE_TITLE\}\}/g, pageTitleDetected)
         .replace(/\{\{DESCRIPTION\}\}/g, descriptionDetected)
         .replace(/\{\{THEME_COLOR\}\}/g, themeColorDetected)
+        .replace(/\{\{EBOOK_AUTHOR\}\}/g, rawEbookAuthor || 'Não especificado')
         .replace(/\{\{CONTENT\}\}/g, contentSections)
         .replace(/\{\{URL_CONTEXT\}\}/g, urlContextSummary ? `Resumo obtido diretamente da URL:\n${urlContextSummary}` : '')
-        .replace(/\{\{IMAGE_CATALOG\}\}/g, imageCatalog || 'Nenhuma imagem extraída diretamente.');
+        .replace(/\{\{IMAGE_CATALOG\}\}/g, imageCatalog || 'Nenhuma imagem extraída diretamente.')
+        .replace(/\{\{CUSTOM_TEXTS_HINT\}\}/g, customTextsHint);
 
       const aiCall = await generateWithFallback(
         ai,
@@ -1564,7 +1895,7 @@ async function startServer() {
 
       const rawJson = (aiCall.response.text || '').trim();
       if (!rawJson) {
-        res.status(502).json({ error: 'O modelo não retornou conteúdo para o álbum.' });
+        res.status(502).json({ error: 'O modelo não retornou conteúdo para o eBook.' });
         return;
       }
 
@@ -1575,6 +1906,7 @@ async function startServer() {
         slides: Array<{
           layout: string;
           kicker: string;
+          routePath?: string;
           title: string;
           subtitle: string;
           body: string;
@@ -1587,7 +1919,7 @@ async function startServer() {
       }>(rawJson);
 
       const proxiedImages = combinedRawImages
-        .slice(0, 14)
+        .slice(0, 18)
         .map((img) => toProxiedImageUrl(img.url))
         .filter((u): u is string => Boolean(u));
 
@@ -1596,19 +1928,39 @@ async function startServer() {
       const faviconProxied = toProxiedImageUrl(scrapedHtml?.faviconUrl);
       const accentColor = sanitizeHexColor(parsedAlbum.accentColor || themeColorDetected);
 
-      const expectedLayouts = ['cover', 'overview', 'highlights', 'gallery', 'metrics', 'cta'] as const;
+      const validLayouts = new Set(['cover', 'toc', 'directory', 'overview', 'highlights', 'gallery', 'metrics', 'custom', 'cta']);
+      const cycleMiddleLayouts = ['directory', 'overview', 'highlights', 'gallery', 'metrics'] as const;
       const usedIndices = new Set<number>();
-      const capturedCount = browserCapture?.screenshots.length || 0;
 
-      const slides = parsedAlbum.slides.slice(0, arch.slideCount || 6).map((slide, idx) => {
-        const layout = expectedLayouts[idx % expectedLayouts.length] || 'overview';
+      const aiSlidesRaw = Array.isArray(parsedAlbum.slides) ? parsedAlbum.slides.slice(0, aiSlideTarget) : [];
+      const mappedAiSlides: Array<{
+        layout: string;
+        kicker: string;
+        routePath?: string;
+        customLink?: string;
+        title: string;
+        subtitle: string;
+        body: string;
+        bullets: string[];
+        highlights?: Array<{ title: string; description: string }>;
+        metrics?: Array<{ value: string; label: string; detail: string }>;
+        imageUrl?: string;
+        imageCaption?: string;
+      }> = aiSlidesRaw.map((slide, idx) => {
+        let layout = validLayouts.has(slide.layout) ? slide.layout : cycleMiddleLayouts[idx % cycleMiddleLayouts.length];
+        if (idx === 0) layout = 'cover';
+        else if (idx === 1 && aiSlidesRaw.length >= 4) layout = 'toc';
+        else if (idx === aiSlidesRaw.length - 1) layout = 'cta';
+        else if (layout === 'cover' || layout === 'cta' || layout === 'toc') {
+          layout = cycleMiddleLayouts[idx % cycleMiddleLayouts.length];
+        }
+
         let chosenIndex: number | null = null;
-
         if (
           typeof slide.imageIndex === 'number' &&
           slide.imageIndex >= 0 &&
           proxiedImages[slide.imageIndex] &&
-          (!usedIndices.has(slide.imageIndex) || usedIndices.size >= capturedCount)
+          (!usedIndices.has(slide.imageIndex) || usedIndices.size >= proxiedImages.length)
         ) {
           chosenIndex = slide.imageIndex;
         } else if (proxiedImages.length > 0) {
@@ -1620,22 +1972,88 @@ async function startServer() {
           usedIndices.add(chosenIndex);
         }
         const assignedImage = chosenIndex !== null ? proxiedImages[chosenIndex] : undefined;
+        const sourceImgMeta = chosenIndex !== null ? combinedRawImages[chosenIndex] : undefined;
 
         return {
-          id: `slide-${idx + 1}`,
-          pageNumber: idx + 1,
           layout,
-          kicker: slide.kicker || `Página 0${idx + 1}`,
+          kicker: slide.kicker || (layout === 'cover' ? 'Capa do eBook' : layout === 'toc' ? 'Sumário Executivo' : `Capítulo ${idx + 1}`),
+          routePath: slide.routePath || sourceImgMeta?.routePath || (layout === 'cover' ? '/' : undefined),
+          customLink: layout === 'cta' || layout === 'cover' ? finalUrl : undefined,
           title: slide.title,
-          subtitle: slide.subtitle,
+          subtitle: idx === 0 && rawEbookAuthor ? `${slide.subtitle} · ${rawEbookAuthor}` : slide.subtitle,
           body: slide.body,
-          bullets: Array.isArray(slide.bullets) ? slide.bullets.slice(0, 3) : [],
-          highlights: Array.isArray(slide.highlights) ? slide.highlights.slice(0, 3) : undefined,
+          bullets: Array.isArray(slide.bullets) ? slide.bullets.slice(0, 4) : [],
+          highlights: Array.isArray(slide.highlights) ? slide.highlights.slice(0, 4) : undefined,
           metrics: Array.isArray(slide.metrics) ? slide.metrics.slice(0, 3) : undefined,
           imageUrl: assignedImage,
-          imageCaption: slide.imageCaption || parsedAlbum.siteName,
+          imageCaption: slide.imageCaption || sourceImgMeta?.alt || parsedAlbum.siteName,
         };
       });
+
+      // Deterministically inject user's custom presentation texts right before the final CTA slide so 100% of them appear cleanly in the eBook
+      const customSlides = customTexts.map((ct, idx) => {
+        const nextUnused = proxiedImages.findIndex((_, i) => !usedIndices.has(i));
+        const imgIdx = nextUnused >= 0 ? nextUnused : (idx + 1) % Math.max(1, proxiedImages.length);
+        if (proxiedImages[imgIdx]) usedIndices.add(imgIdx);
+        const bodyLines = ct.body
+          .split(/\n+/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        return {
+          layout: 'custom',
+          kicker: 'Apresentação Personalizada',
+          routePath: ct.link ? ct.link.replace(/^https?:\/\//i, '').slice(0, 48) : 'Texto do Autor',
+          customLink: ct.link || finalUrl,
+          title: ct.title,
+          subtitle: rawEbookAuthor || `Material complementar integrado ao eBook de ${parsedAlbum.siteName || siteNameDetected}`,
+          body: ct.body,
+          bullets:
+            bodyLines.length > 1
+              ? bodyLines.slice(0, 4)
+              : [
+                  ct.link ? `Acesse o link indicado: ${ct.link}` : `Integrado à apresentação oficial de ${domain}`,
+                  `Conteúdo incluído diretamente no eBook`,
+                ],
+          imageUrl: proxiedImages[imgIdx] || coverProxied,
+          imageCaption: `Tela do projeto acompanhando "${ct.title}"`,
+        };
+      });
+
+      const ctaIndex = mappedAiSlides.findIndex((s) => s.layout === 'cta');
+      const combinedSlidesBeforeNumbering =
+        ctaIndex >= 0
+          ? [
+              ...mappedAiSlides.slice(0, ctaIndex),
+              ...customSlides,
+              ...mappedAiSlides.slice(ctaIndex),
+            ]
+          : [...mappedAiSlides, ...customSlides];
+
+      const finalSlides = combinedSlidesBeforeNumbering.slice(0, 16).map((s, idx) => ({
+        ...s,
+        id: `slide-${idx + 1}`,
+        pageNumber: idx + 1,
+      }));
+
+      // Populate live Table of Contents entries on the TOC slide
+      const tocSlide = finalSlides.find((s) => s.layout === 'toc');
+      if (tocSlide) {
+        (tocSlide as Record<string, unknown>).tocEntries = finalSlides
+          .filter((s) => s.pageNumber !== tocSlide.pageNumber)
+          .slice(0, 14)
+          .map((s) => ({
+            pageNumber: s.pageNumber,
+            label: s.title,
+            routePath: s.routePath || s.kicker,
+          }));
+      }
+
+      const capturedRoutes = Array.from(
+        new Set([
+          ...(browserCapture?.capturedRoutes || []),
+          ...directoryCatalog.map((d) => `${d.menuLabel} (${d.path})`),
+        ])
+      ).slice(0, 14);
 
       const logEntry = recordServerLog({
         endpoint: meta.endpoint,
@@ -1658,20 +2076,24 @@ async function startServer() {
         siteName: parsedAlbum.siteName || siteNameDetected,
         domain,
         sourceUrl: finalUrl,
-        tagline: parsedAlbum.tagline || descriptionDetected || `Apresentação de ${domain}`,
+        tagline: parsedAlbum.tagline || descriptionDetected || `eBook de apresentação de ${domain}`,
         style,
         accentColor,
+        ...(rawEbookAuthor ? { ebookAuthor: rawEbookAuthor } : {}),
+        capturedRoutes,
+        customTextsCount: customTexts.length,
         coverImage: coverProxied,
         faviconUrl: faviconProxied,
         extractedImages: proxiedImages,
         createdAt: new Date().toISOString(),
-        slides,
+        slides: finalSlides,
         apiMeta: {
           modelUsed: usedModel,
           durationMs: logEntry.durationMs,
           endpoint: meta.endpoint,
           logId: logEntry.id,
           screenshotsCaptured: browserCapture?.screenshots.length || 0,
+          directoriesExplored: directoryCatalog.length,
         },
       });
     } catch (err) {
@@ -1836,12 +2258,12 @@ async function startServer() {
         systemInstruction: String(bodyArch.systemInstruction || DEFAULT_GEMINI_ARCHITECTURE.systemInstruction),
         promptTemplate: String(bodyArch.promptTemplate || DEFAULT_GEMINI_ARCHITECTURE.promptTemplate),
         slideLayouts: Array.isArray(bodyArch.slideLayouts)
-          ? bodyArch.slideLayouts.slice(0, 6).map(String)
+          ? bodyArch.slideLayouts.slice(0, 12).map(String)
           : DEFAULT_GEMINI_ARCHITECTURE.slideLayouts,
         defaultStyle: ['editorial', 'executivo', 'visual'].includes(bodyArch.defaultStyle)
           ? bodyArch.defaultStyle
           : 'editorial',
-        slideCount: Math.min(8, Math.max(1, Number(bodyArch.slideCount) || 6)),
+        slideCount: Math.min(16, Math.max(1, Number(bodyArch.slideCount) || 10)),
         enableUrlContextFallback: Boolean(bodyArch.enableUrlContextFallback ?? true),
         enableRetryFallback: Boolean(bodyArch.enableRetryFallback ?? true),
         apiEndpointPath: String(bodyArch.apiEndpointPath || '/api/v1/generate-album'),

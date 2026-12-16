@@ -2,10 +2,13 @@ export type AlbumStyle = 'editorial' | 'executivo' | 'visual';
 
 export type SlideLayout =
   | 'cover'
+  | 'toc'
   | 'overview'
+  | 'directory'
   | 'highlights'
   | 'gallery'
   | 'metrics'
+  | 'custom'
   | 'cta';
 
 export interface SlideHighlightItem {
@@ -19,6 +22,19 @@ export interface SlideMetricItem {
   detail: string;
 }
 
+export interface SlideTocEntry {
+  pageNumber: number;
+  label: string;
+  routePath?: string;
+}
+
+export interface CustomPresentationText {
+  id: string;
+  title: string;
+  body: string;
+  link?: string;
+}
+
 export interface AlbumSlide {
   id: string;
   pageNumber: number;
@@ -28,6 +44,9 @@ export interface AlbumSlide {
   subtitle: string;
   body: string;
   bullets: string[];
+  routePath?: string;
+  customLink?: string;
+  tocEntries?: SlideTocEntry[];
   highlights?: SlideHighlightItem[];
   metrics?: SlideMetricItem[];
   imageUrl?: string;
@@ -42,6 +61,9 @@ export interface PresentationAlbum {
   tagline: string;
   style: AlbumStyle;
   accentColor: string;
+  ebookAuthor?: string;
+  capturedRoutes?: string[];
+  customTextsCount?: number;
   coverImage?: string;
   faviconUrl?: string;
   extractedImages: string[];
@@ -52,4 +74,6 @@ export interface PresentationAlbum {
 export interface GenerateAlbumRequest {
   url: string;
   style: AlbumStyle;
+  ebookAuthor?: string;
+  customTexts?: CustomPresentationText[];
 }

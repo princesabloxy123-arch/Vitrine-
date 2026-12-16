@@ -65,9 +65,9 @@ service cloud.firestore {
         data.fallbackModel is string && data.fallbackModel.size() >= 3 && data.fallbackModel.size() <= 80 &&
         data.systemInstruction is string && data.systemInstruction.size() >= 10 && data.systemInstruction.size() <= 4000 &&
         data.promptTemplate is string && data.promptTemplate.size() >= 10 && data.promptTemplate.size() <= 8000 &&
-        data.slideLayouts is list && data.slideLayouts.size() >= 1 && data.slideLayouts.size() <= 6 && data.slideLayouts[0] is string &&
+        data.slideLayouts is list && data.slideLayouts.size() >= 1 && data.slideLayouts.size() <= 12 && data.slideLayouts[0] is string &&
         data.defaultStyle in ['editorial', 'executivo', 'visual'] &&
-        data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 12 &&
+        data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 16 &&
         data.enableUrlContextFallback is bool &&
         data.enableRetryFallback is bool &&
         data.apiEndpointPath is string && data.apiEndpointPath.size() >= 1 && data.apiEndpointPath.size() <= 120 &&
@@ -143,7 +143,7 @@ service cloud.firestore {
         data.style in ['editorial', 'executivo', 'visual'] &&
         data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 16 &&
         (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 1000)) &&
-        data.slides is list && data.slides.size() >= 1 && data.slides.size() <= 8 && data.slides[0] is map &&
+        data.slides is list && data.slides.size() >= 1 && data.slides.size() <= 18 && data.slides[0] is map &&
         data.createdAt is timestamp;
     }
 
