@@ -457,13 +457,21 @@ export async function downloadAlbumAsDocx(
           })
         );
         if (slide.imageCaption) {
+          const capType =
+            slide.captureType === 'projeto-interno'
+              ? 'Projeto Interno · '
+              : slide.captureType === 'aba'
+                ? 'Aba Interativa · '
+                : slide.captureType === 'diretorio'
+                  ? 'Menu / Diretório · '
+                  : '';
           children.push(
             new Paragraph({
               alignment: AlignmentType.CENTER,
               spacing: { after: 200 },
               children: [
                 new TextRun({
-                  text: `Fig. ${String(slide.pageNumber).padStart(2, '0')} — ${slide.imageCaption}`,
+                  text: `Fig. ${String(slide.pageNumber).padStart(2, '0')} — ${capType}${slide.imageCaption}`,
                   italics: true,
                   size: 19,
                   color: '71717A',
@@ -600,8 +608,9 @@ export async function downloadAlbumAsDocx(
       }
     }
 
-    // Custom link or CTA link
-    const linkHref = slide.customLink || (slide.layout === 'cta' ? album.sourceUrl : '');
+    // Custom link, captured route URL, or CTA link
+    const linkHref =
+      slide.customLink || slide.sourceRouteUrl || (slide.layout === 'cta' ? album.sourceUrl : '');
     if (linkHref) {
       children.push(
         new Paragraph({

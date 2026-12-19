@@ -57,15 +57,15 @@ interface ServerConnectionLog {
   timestampIso: string;
 }
 
-const DEFAULT_PROMPT_TEMPLATE = `Você é um diretor editorial e arquiteto de conteúdo especialista em criar eBooks completos de apresentação a partir de websites, sistemas e projetos reais.
-Crie um eBook de apresentação rico e detalhado em PORTUGUÊS (Brasil) para o projeto abaixo.
+const DEFAULT_PROMPT_TEMPLATE = `Você é um diretor editorial e arquiteto de produto especialista em criar eBooks de apresentação de altíssimo nível a partir de plataformas, sistemas e projetos reais.
+Crie um eBook de apresentação rico, visual e convincente em PORTUGUÊS (Brasil) para o projeto abaixo.
 
 Objetivo principal:
-Transformar TUDO que foi encontrado no projeto — página inicial, menus, abas interativas e diretórios internos — em um eBook estruturado e convincente.
-Cada página deve unir UMA FOTO / CAPTURA REAL DO PROJETO (de uma tela, aba ou diretório específico) com textos detalhados que:
-1) Descrevam com clareza o que aparece naquela foto/menu/aba;
-2) Expliquem em profundidade os recursos, diferenciais e benefícios do que a plataforma oferece de melhor;
-3) Apresentem informações reais extraídas dos diretórios e páginas visitadas, sem inventar métricas falsas.
+Transformar TUDO que foi capturado DE DENTRO da plataforma — tela inicial, seções internas, abas interativas, menus laterais, diretórios e páginas internas de projetos/detalhes (nível 2) — em uma apresentação editorial marcante.
+Cada página deve unir UMA FOTO REAL ESPECÍFICA DE DENTRO DO PROJETO com uma apresentação de alto impacto que:
+1) Descreva com precisão e elegância o que aparece naquela tela, aba, menu ou projeto interno;
+2) Destaque os diferenciais reais, fluxos, funcionalidades e benefícios que a plataforma entrega de melhor;
+3) Traga detalhes autênticos extraídos dos diretórios e projetos visitados, sem inventar métricas falsas.
 
 {{STYLE_GUIDE}}
 
@@ -77,24 +77,24 @@ Descrição meta: {{DESCRIPTION}}
 Cor tema detectada: {{THEME_COLOR}}
 Autor / Subtítulo institucional informado: {{EBOOK_AUTHOR}}
 
-Conteúdo geral e de diretórios/menus explorados no projeto:
+Conteúdo geral, diretórios, abas e projetos internos explorados:
 {{CONTENT}}
 
 {{URL_CONTEXT}}
 
-Catálogo de fotos e capturas reais de telas, abas e diretórios do projeto (use índices diferentes para cobrir cada menu e aba):
+Catálogo de fotos e capturas reais tiradas DE DENTRO da plataforma (use índices DISTINTOS para cada página, priorizando capturas de Nível 1 e Nível 2 / Projetos Internos):
 {{IMAGE_CATALOG}}
 
 {{CUSTOM_TEXTS_HINT}}
 
 Regras obrigatórias:
-1. Gere EXATAMENTE {{SLIDE_COUNT}} páginas no array "slides" seguindo esta estrutura de eBook:
-   - Página 1: layout "cover" (Capa completa do eBook com título marcante, subtítulo institucional, captura principal do topo e visão geral do projeto)
-   - Página 2: layout "toc" (Sumário Executivo / Visão de Conjunto apresentando a arquitetura do eBook e a proposta central do projeto)
-   - Páginas intermediárias (Páginas 3 até {{SLIDE_COUNT_MINUS_ONE}}): alterne de forma variada entre os layouts "directory", "overview", "highlights", "gallery" e "metrics", dedicando CADA página a uma aba, menu, seção ou diretório real capturado no catálogo (ex: /produtos, /recursos, /sobre, /precos, abas do painel). Preencha "routePath" com o nome da aba ou caminho do diretório (ex: "Menu Produtos · /produtos")!
-   - Última página ({{SLIDE_COUNT}}): layout "cta" (Conclusão do eBook, síntese do que a plataforma tem de melhor, próximos passos e convite para acessar o link oficial)
-2. Em TODAS as páginas, informe "imageIndex" (0-based, priorizando fotos/capturas distintas de cada menu e diretório) e "imageCaption" descrevendo exatamente o que aquela tela ou aba exibe.
-3. Escreva textos ricos e detalhados em "body" (3 a 5 frases completas) e liste de 3 a 4 pontos objetivos em "bullets". Para layouts "highlights", preencha 3 objetos em "highlights". Para layouts "metrics", preencha 3 objetos em "metrics" com fatos reais encontrados no projeto.
+1. Gere EXATAMENTE {{SLIDE_COUNT}} páginas no array "slides" seguindo esta estrutura:
+   - Página 1: layout "cover" (Capa completa do eBook com título forte, subtítulo institucional, captura principal e visão geral do projeto)
+   - Página 2: layout "toc" (Sumário Executivo mapeando os menus, diretórios e projetos internos apresentados)
+   - Páginas intermediárias (Páginas 3 até {{SLIDE_COUNT_MINUS_ONE}}): alterne entre "directory", "overview", "highlights", "gallery" e "metrics", dedicando CADA página a uma tela/aba/diretório ou projeto interno distinto do catálogo. Preencha "routePath" exatamente com o caminho/aba/projeto correspondente (ex: "/projetos/meu-app" ou "Aba Recursos")!
+   - Última página ({{SLIDE_COUNT}}): layout "cta" (Conclusão editorial, síntese do valor da plataforma e convite direto ao link oficial)
+2. Em TODAS as páginas, informe "imageIndex" (0-based, SEM repetir índices enquanto houver capturas diferentes!) e "imageCaption" (1 frase clara e apresentável explicando exatamente o que está visível naquela tela).
+3. Escreva textos fluidos e profissionais em "body" (3 a 5 frases ricas) e liste de 3 a 4 pontos objetivos em "bullets". Para layouts "highlights", preencha 3 objetos em "highlights". Para layouts "metrics", preencha 3 objetos em "metrics" com fatos reais encontrados no projeto.
 4. Nunca use emojis, prefixos técnicos (como "// 01") ou texto todo em maiúsculas nos títulos.`;
 
 const DEFAULT_GEMINI_ARCHITECTURE: RuntimeGeminiArchitecture = {
@@ -552,19 +552,25 @@ interface ExtractedImageMeta {
   alt: string;
   context: string;
   routePath?: string;
+  sourceRouteUrl?: string;
   menuLabel?: string;
+  captureType?: 'home' | 'scroll' | 'aba' | 'diretorio' | 'projeto-interno';
+  depth?: number;
 }
 
 interface DiscoveredNavDirectory {
   url: string;
   label: string;
   path: string;
+  score?: number;
+  depth?: number;
 }
 
 interface DirectoryTextCatalogEntry {
   path: string;
   menuLabel: string;
   title: string;
+  depth?: number;
   headings: string[];
   paragraphs: string[];
   listItems: string[];
@@ -583,12 +589,157 @@ interface BrowserCaptureResult {
   directoryCatalog: DirectoryTextCatalogEntry[];
   discoveredDirectories: DiscoveredNavDirectory[];
   capturedRoutes: string[];
+  deepPagesCaptured: number;
   rawTextLength: number;
+}
+
+function scoreInternalRoute(routePath: string, label: string, fromArticleCard = false): number {
+  const hay = `${routePath} ${label}`.toLowerCase();
+  let score = fromArticleCard ? 16 : 0;
+  if (/dashboard|painel|app|workspace|console|studio|platform|plataforma/.test(hay)) score += 28;
+  if (/projeto|project|portfolio|portfólio|case|estudo|showcase|vitrine|demo|tour/.test(hay)) score += 26;
+  if (/produto|product|solucao|soluções|solution|recurso|feature|modulo|módulo|funcionalidade|servico|serviço|service/.test(hay)) score += 22;
+  if (/template|galeria|gallery|catalogo|catálogo|exemplo|example|loja|store|marketplace/.test(hay)) score += 20;
+  if (/sobre|about|empresa|equipe|team|preco|preço|pricing|plano|plan|docs|documentacao|guia|api/.test(hay)) score += 12;
+  if (/blog|noticia|news|artigo|article|contato|contact|suporte|support|faq|ajuda|help|carreira|career/.test(hay)) score += 4;
+  if (/\/[^/]+\/[^/]+/.test(routePath)) score += 10; // deeper path inside a section/project
+  if (/logout|login|signin|signup|register|auth|privacy|privacidade|terms|termos|cookies|legal|gdpr|politica|política|reset|forgot|cart|checkout/.test(hay)) {
+    score -= 100;
+  }
+  return score;
+}
+
+async function dismissOverlays(page: import('playwright-core').Page): Promise<void> {
+  await page
+    .evaluate(() => {
+      const selectors = [
+        '#onetrust-banner-sdk',
+        '#CybotCookiebotDialog',
+        '[id*="cookie-banner" i]',
+        '[class*="cookie-banner" i]',
+        '[id*="cookie-consent" i]',
+        '[class*="cookie-consent" i]',
+        '[aria-label*="cookie" i]',
+        '[class*="gdpr" i]',
+      ];
+      for (const sel of selectors) {
+        document.querySelectorAll(sel).forEach((el) => {
+          (el as HTMLElement).style.setProperty('display', 'none', 'important');
+        });
+      }
+    })
+    .catch(() => {});
+}
+
+async function waitForPageImagesAndFonts(page: import('playwright-core').Page): Promise<void> {
+  await page
+    .evaluate(async () => {
+      if (document.fonts && document.fonts.ready) {
+        await Promise.race([
+          document.fonts.ready,
+          new Promise((r) => setTimeout(r, 900)),
+        ]);
+      }
+      const imgs = Array.from(document.querySelectorAll('img')).slice(0, 16);
+      await Promise.race([
+        Promise.all(
+          imgs.map((img) => {
+            if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+            return new Promise<void>((resolve) => {
+              const done = () => resolve();
+              img.addEventListener('load', done, { once: true });
+              img.addEventListener('error', done, { once: true });
+              setTimeout(done, 1100);
+            });
+          })
+        ),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    })
+    .catch(() => {});
+}
+
+async function scrollPlatformContainer(
+  page: import('playwright-core').Page,
+  scrollY: number,
+  preferInner: boolean
+): Promise<void> {
+  await page
+    .evaluate(
+      ({ targetY, innerMode }) => {
+        if (innerMode) {
+          const all = document.querySelectorAll('main, [role="main"], [data-scroll-container], div');
+          let target: Element | null = null;
+          let bestArea = 0;
+          for (const el of Array.from(all)) {
+            const st = window.getComputedStyle(el);
+            if (
+              (st.overflowY === 'auto' || st.overflowY === 'scroll') &&
+              el.scrollHeight > el.clientHeight + 200 &&
+              el.clientHeight >= 280
+            ) {
+              const rect = el.getBoundingClientRect();
+              const area = rect.width * rect.height;
+              if (area > bestArea) {
+                bestArea = area;
+                target = el;
+              }
+            }
+          }
+          if (target) {
+            target.scrollTop = targetY;
+            return;
+          }
+        }
+        window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+      },
+      { targetY: scrollY, innerMode: preferInner }
+    )
+    .catch(() => {});
+}
+
+async function getScrollGeometry(page: import('playwright-core').Page): Promise<{
+  scrollHeight: number;
+  viewportHeight: number;
+  useInnerScroll: boolean;
+}> {
+  return page
+    .evaluate(() => {
+      const docHeight = Math.max(
+        document.documentElement.scrollHeight || 0,
+        document.body?.scrollHeight || 0,
+        window.innerHeight || 810
+      );
+      let innerScrollHeight = 0;
+      let innerClientHeight = 0;
+      const all = document.querySelectorAll('main, [role="main"], [data-scroll-container], div');
+      for (const el of Array.from(all)) {
+        const st = window.getComputedStyle(el);
+        if (
+          (st.overflowY === 'auto' || st.overflowY === 'scroll') &&
+          el.scrollHeight > el.clientHeight + 220 &&
+          el.clientHeight >= 280
+        ) {
+          if (el.scrollHeight > innerScrollHeight) {
+            innerScrollHeight = el.scrollHeight;
+            innerClientHeight = el.clientHeight;
+          }
+        }
+      }
+      const useInnerScroll = docHeight - window.innerHeight < 220 && innerScrollHeight > 0;
+      return {
+        scrollHeight: useInnerScroll ? innerScrollHeight : docHeight,
+        viewportHeight: useInnerScroll ? innerClientHeight : window.innerHeight || 810,
+        useInnerScroll,
+      };
+    })
+    .catch(() => ({ scrollHeight: 810, viewportHeight: 810, useInnerScroll: false }));
 }
 
 async function captureProjectWithBrowser(
   targetUrl: URL,
-  desiredCount = 10
+  desiredCount = 14,
+  captureDepth: 'completa' | 'profunda' = 'profunda'
 ): Promise<BrowserCaptureResult & { captureError?: string }> {
   const executablePath = findChromiumExecutable();
   if (!executablePath) {
@@ -605,13 +756,18 @@ async function captureProjectWithBrowser(
       directoryCatalog: [],
       discoveredDirectories: [],
       capturedRoutes: [],
+      deepPagesCaptured: 0,
       rawTextLength: 0,
       captureError: 'Chromium executable not found',
     };
   }
 
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
-  const crawlDeadline = Date.now() + 22000;
+  const isDeep = captureDepth === 'profunda';
+  const crawlDeadline = Date.now() + (isDeep ? 44000 : 28000);
+  const maxTotalShots = isDeep
+    ? Math.min(16, Math.max(12, desiredCount + 2))
+    : Math.min(12, Math.max(8, desiredCount));
 
   try {
     browser = await chromium.launch({
@@ -625,7 +781,7 @@ async function captureProjectWithBrowser(
     });
 
     const context = await browser.newContext({
-      viewport: { width: 1280, height: 720 },
+      viewport: { width: 1440, height: 810 },
       deviceScaleFactor: 1,
       locale: 'pt-BR',
       userAgent:
@@ -665,48 +821,116 @@ async function captureProjectWithBrowser(
 
     await page.goto(targetUrl.toString(), {
       waitUntil: 'domcontentloaded',
-      timeout: 15000,
+      timeout: 16000,
     });
 
-    await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 3500 }).catch(() => {});
     await page
       .waitForFunction(
         () => (document.body?.innerText || '').trim().length > 30 || document.images.length > 0,
-        { timeout: 3000 }
+        { timeout: 3500 }
       )
       .catch(() => {});
-    await page
-      .evaluate(async () => {
-        if (document.fonts && document.fonts.ready) {
-          await Promise.race([
-            document.fonts.ready,
-            new Promise((r) => setTimeout(r, 1000)),
-          ]);
-        }
-      })
-      .catch(() => {});
-    await sleep(450);
+    await waitForPageImagesAndFonts(page);
+    await sleep(500);
 
     const currentUrl = page.url();
     await validatePublicUrl(currentUrl);
+    await dismissOverlays(page);
 
-    // Hide intrusive cookie consent overlays if present without hiding real UI
-    await page
-      .evaluate(() => {
-        const selectors = [
-          '#onetrust-banner-sdk',
-          '#CybotCookiebotDialog',
-          '[id*="cookie-banner"]',
-          '[class*="cookie-banner"]',
-          '[aria-label*="cookie" i]',
-        ];
-        for (const sel of selectors) {
-          document.querySelectorAll(sel).forEach((el) => {
-            (el as HTMLElement).style.setProperty('display', 'none', 'important');
-          });
-        }
-      })
-      .catch(() => {});
+    const rootHost = new URL(currentUrl).hostname.replace(/^www\./, '').toLowerCase();
+
+    const extractLinksFromPage = async (currentDepth: number) => {
+      return page.evaluate(
+        ({ host, depthLevel }) => {
+          const origin = window.location.origin;
+          const currentPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+          const found: Array<{ url: string; label: string; path: string; fromCard: boolean; depth: number }> = [];
+          const seen = new Set<string>();
+
+          const queryGroups: Array<{ selector: string; fromCard: boolean }> = [
+            {
+              selector:
+                'header a[href], nav a[href], aside a[href], [role="navigation"] a[href], [role="menubar"] a[href]',
+              fromCard: false,
+            },
+            {
+              selector:
+                'article a[href], [class*="card" i] a[href], [class*="project" i] a[href], [class*="produto" i] a[href], [class*="case" i] a[href], [class*="portfolio" i] a[href], main a[href]',
+              fromCard: true,
+            },
+            {
+              selector: 'footer a[href]',
+              fromCard: false,
+            },
+          ];
+
+          for (const group of queryGroups) {
+            document.querySelectorAll(group.selector).forEach((el) => {
+              if (found.length >= 28) return;
+              const href = el.getAttribute('href') || '';
+              if (!href || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) {
+                return;
+              }
+              try {
+                // Support hash-routed SPAs (e.g. #/projetos, #/dashboard)
+                if (href.startsWith('#/')) {
+                  const hashPath = href.replace(/\/+$/, '') || '#/';
+                  if (!seen.has(hashPath)) {
+                    seen.add(hashPath);
+                    const rawLbl = (el.textContent || el.getAttribute('aria-label') || '')
+                      .replace(/\s+/g, ' ')
+                      .trim();
+                    found.push({
+                      url: `${origin}${window.location.pathname}${href}`,
+                      label: (rawLbl || hashPath.replace('#/', '')).slice(0, 60),
+                      path: hashPath,
+                      fromCard: group.fromCard,
+                      depth: depthLevel,
+                    });
+                  }
+                  return;
+                }
+                if (href.startsWith('#')) return;
+
+                const u = new URL(href, origin);
+                const uHost = u.hostname.replace(/^www\./, '').toLowerCase();
+                const uPath = (u.pathname || '/').replace(/\/+$/, '') || '/';
+                const routeKey = u.hash && u.hash.startsWith('#/') ? `${uPath}${u.hash}` : uPath;
+                if (
+                  uHost === host &&
+                  routeKey !== currentPath &&
+                  !/\.(pdf|zip|png|jpe?g|webp|svg|gif|mp4|xml|json|css|js)$/i.test(uPath) &&
+                  !seen.has(routeKey)
+                ) {
+                  seen.add(routeKey);
+                  const rawLabel = (
+                    el.textContent ||
+                    el.getAttribute('aria-label') ||
+                    el.getAttribute('title') ||
+                    ''
+                  )
+                    .replace(/\s+/g, ' ')
+                    .trim();
+                  const fallbackLabel = uPath.split('/').filter(Boolean).pop() || uPath;
+                  found.push({
+                    url: u.toString(),
+                    label: (rawLabel || fallbackLabel).slice(0, 60),
+                    path: routeKey,
+                    fromCard: group.fromCard,
+                    depth: depthLevel,
+                  });
+                }
+              } catch {
+                // Ignore malformed href
+              }
+            });
+          }
+          return found;
+        },
+        { host: rootHost, depthLevel: currentDepth }
+      );
+    };
 
     const domMeta = await page.evaluate(() => {
       const title =
@@ -742,75 +966,15 @@ async function captureProjectWithBrowser(
         if (t.length >= 10 && t.length <= 240) listSet.add(t);
       });
 
-      const origin = window.location.origin;
-      const rootHost = window.location.hostname.replace(/^www\./, '').toLowerCase();
-      const currentNormPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
-      const dirMap = new Map<string, { url: string; label: string; path: string }>();
-
-      const navElements = document.querySelectorAll(
-        'header a[href], nav a[href], aside a[href], [role="navigation"] a[href], main a[href], footer a[href]'
-      );
-      navElements.forEach((el) => {
-        if (dirMap.size >= 14) return;
-        const href = el.getAttribute('href') || '';
-        if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return;
-        try {
-          const u = new URL(href, origin);
-          const uHost = u.hostname.replace(/^www\./, '').toLowerCase();
-          const uNormPath = (u.pathname || '/').replace(/\/+$/, '') || '/';
-          if (
-            uHost === rootHost &&
-            uNormPath !== currentNormPath &&
-            !/\.(pdf|zip|png|jpe?g|webp|svg|gif|mp4|xml|json)$/i.test(uNormPath) &&
-            !/login|signin|signup|register|auth|logout|privacy|privacidade|terms|termos|cookies|legal|gdpr/i.test(uNormPath)
-          ) {
-            if (!dirMap.has(uNormPath)) {
-              const rawLabel = (el.textContent || el.getAttribute('aria-label') || el.getAttribute('title') || '')
-                .replace(/\s+/g, ' ')
-                .trim();
-              const fallbackLabel = uNormPath.split('/').filter(Boolean).pop() || uNormPath;
-              dirMap.set(uNormPath, {
-                url: u.toString(),
-                label: (rawLabel || fallbackLabel).slice(0, 60),
-                path: uNormPath,
-              });
-            }
-          }
-        } catch {
-          // Ignore malformed href
-        }
-      });
-
-      let innerScrollHeight = 0;
-      const allContainers = document.querySelectorAll('main, [role="main"], div');
-      for (const el of Array.from(allContainers)) {
-        const style = window.getComputedStyle(el);
-        if (
-          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
-          el.scrollHeight > el.clientHeight + 220 &&
-          el.clientHeight >= 300
-        ) {
-          if (el.scrollHeight > innerScrollHeight) {
-            innerScrollHeight = el.scrollHeight;
-          }
-        }
-      }
-
       return {
         title,
         siteName,
         description,
         themeColor,
-        headings: Array.from(headingSet).slice(0, 24),
-        paragraphs: Array.from(paragraphSet).slice(0, 24),
-        listItems: Array.from(listSet).slice(0, 24),
-        scrollHeight: Math.max(
-          document.documentElement.scrollHeight || document.body.scrollHeight || 720,
-          innerScrollHeight
-        ),
-        useInnerScroll: (document.documentElement.scrollHeight - window.innerHeight < 220) && innerScrollHeight > 0,
-        navDirectories: Array.from(dirMap.values()).slice(0, 8),
-        homePath: currentNormPath,
+        headings: Array.from(headingSet).slice(0, 28),
+        paragraphs: Array.from(paragraphSet).slice(0, 28),
+        listItems: Array.from(listSet).slice(0, 28),
+        homePath: (window.location.pathname || '/').replace(/\/+$/, '') || '/',
       };
     });
 
@@ -820,213 +984,223 @@ async function captureProjectWithBrowser(
 
     const screenshots: ExtractedImageMeta[] = [];
     const seenHashes = new Set<string>();
+    const visitedRouteKeys = new Set<string>([domMeta.homePath || '/']);
     const directoryCatalog: DirectoryTextCatalogEntry[] = [
       {
         path: domMeta.homePath || '/',
         menuLabel: 'Página Inicial',
         title: domMeta.title,
+        depth: 0,
         headings: domMeta.headings.slice(0, 12),
         paragraphs: domMeta.paragraphs.slice(0, 12),
         listItems: domMeta.listItems.slice(0, 12),
       },
     ];
     const capturedRoutes: string[] = [domMeta.homePath || '/'];
-    const maxTotalShots = Math.min(14, Math.max(6, desiredCount + 2));
+    let deepPagesCaptured = 0;
 
-    // A) Capture 2 to 3 key scroll sections on the main landing page (Hero, Core Section, Lower Showcase)
-    const maxScroll = Math.max(0, domMeta.scrollHeight - 720);
+    const extractVisibleSnapshotContext = async () => {
+      return page
+        .evaluate(() => {
+          const visibleHeadings: string[] = [];
+          document.querySelectorAll('h1, h2, h3').forEach((el) => {
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom > 20 && rect.top < 780 && rect.height > 0) {
+              const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+              if (t.length >= 3) visibleHeadings.push(t);
+            }
+          });
+          const visibleTexts: string[] = [];
+          document.querySelectorAll('p, li').forEach((el) => {
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom > 20 && rect.top < 780 && rect.height > 0) {
+              const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+              if (t.length >= 18) visibleTexts.push(t);
+            }
+          });
+          return {
+            heading: visibleHeadings[0] || '',
+            snippet: visibleTexts.slice(0, 2).join(' — ').slice(0, 280),
+          };
+        })
+        .catch(() => ({ heading: '', snippet: '' }));
+    };
+
+    const snapUniqueScreenshot = async (meta: Omit<ExtractedImageMeta, 'url'>): Promise<boolean> => {
+      if (screenshots.length >= maxTotalShots) return false;
+      try {
+        const buffer = await page.screenshot({
+          type: 'jpeg',
+          quality: 74,
+          animations: 'disabled',
+          timeout: 6000,
+        });
+        const hash = sha256Hex(buffer.toString('base64'));
+        if (seenHashes.has(hash)) return false;
+        seenHashes.add(hash);
+        screenshots.push({
+          ...meta,
+          url: saveScreenshotBuffer(buffer),
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    // Helper: click interactive tabs/menus inside the currently loaded page
+    const captureInteractiveTabsOnCurrentPage = async (
+      pageRoutePath: string,
+      pageUrl: string,
+      depthLevel: number,
+      maxTabs: number
+    ) => {
+      if (Date.now() > crawlDeadline || screenshots.length >= maxTotalShots) return;
+      try {
+        const tabLocators = page.locator(
+          '[role="tab"], [data-tab], [aria-controls], [role="tablist"] button, aside button, nav button, .tabs button'
+        );
+        const tabCount = Math.min(10, await tabLocators.count());
+        let captured = 0;
+
+        for (let t = 0; t < tabCount && captured < maxTabs && screenshots.length < maxTotalShots; t++) {
+          if (Date.now() > crawlDeadline) break;
+          const btn = tabLocators.nth(t);
+          if (!(await btn.isVisible().catch(() => false))) continue;
+          const label = (
+            (await btn.innerText().catch(() => '')) ||
+            (await btn.getAttribute('aria-label').catch(() => '')) ||
+            ''
+          )
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (
+            !label ||
+            label.length > 44 ||
+            /menu|fechar|close|cookie|login|entrar|sair|logout|excluir|delete|remover|comprar|pagar|checkout|submit|enviar|aceitar|recusar/i.test(
+              label
+            )
+          ) {
+            continue;
+          }
+
+          await btn.click({ timeout: 1800 }).catch(() => {});
+          await sleep(380);
+          await waitForPageImagesAndFonts(page);
+
+          const tabCtx = await extractVisibleSnapshotContext();
+          const saved = await snapUniqueScreenshot({
+            alt: `Aba "${label}" (${pageRoutePath}): ${tabCtx.heading || domMeta.siteName}`,
+            context: [label, tabCtx.heading, tabCtx.snippet].filter(Boolean).join(' · ').slice(0, 280),
+            routePath: `${pageRoutePath === '/' ? '' : `${pageRoutePath} · `}Aba "${label}"`,
+            sourceRouteUrl: pageUrl,
+            menuLabel: label,
+            captureType: 'aba',
+            depth: depthLevel,
+          });
+          if (saved) {
+            captured++;
+            const routeLabel = `Aba "${label}"`;
+            capturedRoutes.push(routeLabel);
+            directoryCatalog.push({
+              path: pageRoutePath === '/' ? routeLabel : `${pageRoutePath} (${routeLabel})`,
+              menuLabel: label,
+              title: tabCtx.heading || label,
+              depth: depthLevel,
+              headings: tabCtx.heading ? [tabCtx.heading] : [],
+              paragraphs: tabCtx.snippet ? [tabCtx.snippet] : [],
+              listItems: [],
+            });
+          }
+        }
+      } catch {
+        // Ignore tab interaction errors on dynamic apps
+      }
+    };
+
+    // Discover Level-1 links from the Home page
+    const rawHomeLinks = await extractLinksFromPage(1);
+    const rankedLevel1: DiscoveredNavDirectory[] = rawHomeLinks
+      .map((lnk) => ({
+        url: lnk.url,
+        label: lnk.label,
+        path: lnk.path,
+        depth: 1,
+        score: scoreInternalRoute(lnk.path, lnk.label, lnk.fromCard),
+      }))
+      .filter((lnk) => (lnk.score || 0) >= 0)
+      .sort((a, b) => (b.score || 0) - (a.score || 0));
+
+    // Phase A — Capture Home Hero + Mid + Lower sections (scrolls window OR inner dashboard container!)
+    const homeGeom = await getScrollGeometry(page);
+    const homeMaxScroll = Math.max(0, homeGeom.scrollHeight - homeGeom.viewportHeight);
     const homeScrollStops =
-      maxScroll < 250
+      homeMaxScroll < 260
         ? [0]
-        : maxScroll < 1400
-          ? [0, Math.round(maxScroll * 0.55)]
-          : [0, Math.round(maxScroll * 0.36), Math.round(maxScroll * 0.72)];
+        : homeMaxScroll < 1400
+          ? [0, Math.round(homeMaxScroll * 0.56)]
+          : [0, Math.round(homeMaxScroll * 0.34), Math.round(homeMaxScroll * 0.7)];
 
     for (let i = 0; i < homeScrollStops.length && screenshots.length < maxTotalShots; i++) {
       if (Date.now() > crawlDeadline) break;
-      const y = homeScrollStops[i];
-      await page.evaluate(
-        ({ scrollY, innerMode }) => {
-          if (innerMode) {
-            const all = document.querySelectorAll('main, [role="main"], div');
-            let target: Element | null = null;
-            let bestH = 0;
-            for (const el of Array.from(all)) {
-              const st = window.getComputedStyle(el);
-              if (
-                (st.overflowY === 'auto' || st.overflowY === 'scroll') &&
-                el.scrollHeight > el.clientHeight + 220 &&
-                el.clientHeight >= 300 &&
-                el.scrollHeight > bestH
-              ) {
-                bestH = el.scrollHeight;
-                target = el;
-              }
-            }
-            if (target) {
-              target.scrollTop = scrollY;
-              return;
-            }
-          }
-          window.scrollTo({ top: scrollY, behavior: 'instant' as ScrollBehavior });
-        },
-        { scrollY: y, innerMode: domMeta.useInnerScroll }
-      );
-      await sleep(260);
-
-      const viewportInfo = await page.evaluate(() => {
-        const visibleHeadings: string[] = [];
-        document.querySelectorAll('h1, h2, h3').forEach((el) => {
-          const rect = el.getBoundingClientRect();
-          if (rect.bottom > 40 && rect.top < 660 && rect.height > 0) {
-            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-            if (t.length >= 3) visibleHeadings.push(t);
-          }
-        });
-        const visibleTexts: string[] = [];
-        document.querySelectorAll('p, li').forEach((el) => {
-          const rect = el.getBoundingClientRect();
-          if (rect.bottom > 40 && rect.top < 680 && rect.height > 0) {
-            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-            if (t.length >= 18) visibleTexts.push(t);
-          }
-        });
-        return {
-          heading: visibleHeadings[0] || '',
-          snippet: visibleTexts.slice(0, 2).join(' — ').slice(0, 260),
-        };
-      });
-
-      const buffer = await page.screenshot({
-        type: 'jpeg',
-        quality: 68,
-        animations: 'disabled',
-        timeout: 5500,
-      });
-      const hash = sha256Hex(buffer.toString('base64'));
-      if (seenHashes.has(hash)) continue;
-      seenHashes.add(hash);
-
+      await scrollPlatformContainer(page, homeScrollStops[i], homeGeom.useInnerScroll);
+      await sleep(300);
+      await waitForPageImagesAndFonts(page);
+      const viewportInfo = await extractVisibleSnapshotContext();
       const sectionLabel =
-        i === 0
-          ? 'Topo / Tela Inicial'
-          : i === 1
-            ? 'Recursos em Destaque'
-            : 'Vitrine Complementar';
-
-      screenshots.push({
-        url: saveScreenshotBuffer(buffer),
+        i === 0 ? 'Tela Inicial' : i === 1 ? 'Interior da Plataforma' : 'Módulos & Vitrine';
+      await snapUniqueScreenshot({
         alt: viewportInfo.heading
-          ? `Captura real (${sectionLabel}): ${viewportInfo.heading}`
-          : `Captura real do projeto — ${sectionLabel}`,
+          ? `${sectionLabel}: ${viewportInfo.heading}`
+          : `Captura da plataforma — ${sectionLabel}`,
         context:
           [viewportInfo.heading, viewportInfo.snippet].filter(Boolean).join(' · ') ||
           `${sectionLabel} de ${domMeta.siteName}`,
         routePath: domMeta.homePath || '/',
+        sourceRouteUrl: currentUrl,
         menuLabel: sectionLabel,
+        captureType: i === 0 ? 'home' : 'scroll',
+        depth: 0,
       });
     }
 
-    // B) Click interactive tabs & menu buttons on the main page (captures every tab!)
-    if (Date.now() < crawlDeadline && screenshots.length < maxTotalShots) {
-      try {
-        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })).catch(() => {});
-        await sleep(200);
-        const tabLocators = page.locator('[role="tab"], [data-tab], [aria-controls], nav button, aside button, .tabs button');
-        const tabCount = Math.min(8, await tabLocators.count());
-        let capturedTabs = 0;
-        for (let t = 0; t < tabCount && capturedTabs < 4 && screenshots.length < maxTotalShots; t++) {
-          if (Date.now() > crawlDeadline) break;
-          const btn = tabLocators.nth(t);
-          if (!(await btn.isVisible().catch(() => false))) continue;
-          const label = ((await btn.innerText().catch(() => '')) || (await btn.getAttribute('aria-label').catch(() => '')) || '')
-            .replace(/\s+/g, ' ')
-            .trim();
-          if (!label || label.length > 42 || /menu|fechar|close|cookie|login|entrar/i.test(label)) continue;
+    // Phase B — Interactive tabs & sidebar buttons on the Home page
+    await scrollPlatformContainer(page, 0, homeGeom.useInnerScroll);
+    await sleep(220);
+    await captureInteractiveTabsOnCurrentPage(
+      domMeta.homePath || '/',
+      currentUrl,
+      0,
+      isDeep ? 4 : 2
+    );
 
-          await btn.click({ timeout: 2000 }).catch(() => {});
-          await sleep(340);
-
-          const tabContent = await page.evaluate(() => {
-            const visibleH: string[] = [];
-            document.querySelectorAll('h1, h2, h3').forEach((el) => {
-              const r = el.getBoundingClientRect();
-              if (r.bottom > 20 && r.top < 700 && r.height > 0) {
-                const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-                if (txt.length >= 4) visibleH.push(txt);
-              }
-            });
-            const visibleP: string[] = [];
-            document.querySelectorAll('p, li').forEach((el) => {
-              const r = el.getBoundingClientRect();
-              if (r.bottom > 20 && r.top < 700 && r.height > 0) {
-                const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-                if (txt.length >= 20) visibleP.push(txt);
-              }
-            });
-            return {
-              heading: visibleH[0] || '',
-              paragraphs: visibleP.slice(0, 4),
-            };
-          });
-
-          const buffer = await page.screenshot({
-            type: 'jpeg',
-            quality: 68,
-            animations: 'disabled',
-            timeout: 5500,
-          });
-          const hash = sha256Hex(buffer.toString('base64'));
-          if (seenHashes.has(hash)) continue;
-          seenHashes.add(hash);
-          capturedTabs++;
-
-          const routeLabel = `Aba "${label}"`;
-          capturedRoutes.push(routeLabel);
-          directoryCatalog.push({
-            path: routeLabel,
-            menuLabel: label,
-            title: tabContent.heading || label,
-            headings: tabContent.heading ? [tabContent.heading] : [],
-            paragraphs: tabContent.paragraphs,
-            listItems: [],
-          });
-
-          screenshots.push({
-            url: saveScreenshotBuffer(buffer),
-            alt: `Captura real da aba/menu "${label}": ${tabContent.heading || domMeta.siteName}`,
-            context: [label, tabContent.heading, tabContent.paragraphs[0]].filter(Boolean).join(' · ').slice(0, 260),
-            routePath: routeLabel,
-            menuLabel: label,
-          });
-        }
-      } catch {
-        // Ignore tab interaction errors
-      }
-    }
-
-    // C) Crawl into discovered internal directories / menu pages (up to 6 distinct directories!)
+    // Phase C — Crawl Level-1 Internal Directories & Menus (prioritizing app/projects/products!)
     const extraHeadings = [...domMeta.headings];
     const extraParagraphs = [...domMeta.paragraphs];
     const extraListItems = [...domMeta.listItems];
+    const level2Queue: DiscoveredNavDirectory[] = [];
 
-    for (const dir of domMeta.navDirectories.slice(0, 6)) {
+    const maxLevel1 = isDeep ? 7 : 4;
+    for (const dir of rankedLevel1) {
+      if (visitedRouteKeys.size >= maxLevel1 + 1) break;
       if (Date.now() > crawlDeadline || screenshots.length >= maxTotalShots) break;
+      if (visitedRouteKeys.has(dir.path)) continue;
+      visitedRouteKeys.add(dir.path);
+
       try {
         await validatePublicUrl(dir.url);
-        await page.goto(dir.url, { waitUntil: 'domcontentloaded', timeout: 7500 });
-        await page.waitForLoadState('networkidle', { timeout: 1400 }).catch(() => {});
-        await page
-          .evaluate(() => {
-            const selectors = ['#onetrust-banner-sdk', '#CybotCookiebotDialog', '[id*="cookie-banner"]', '[class*="cookie-banner"]'];
-            for (const sel of selectors) {
-              document.querySelectorAll(sel).forEach((el) => {
-                (el as HTMLElement).style.setProperty('display', 'none', 'important');
-              });
-            }
-          })
-          .catch(() => {});
-        await sleep(320);
+        if (dir.path.startsWith('#/')) {
+          await page.evaluate((hashTarget) => {
+            window.location.hash = hashTarget;
+          }, dir.path);
+          await sleep(550);
+        } else {
+          await page.goto(dir.url, { waitUntil: 'domcontentloaded', timeout: 8500 });
+          await page.waitForLoadState('networkidle', { timeout: 1800 }).catch(() => {});
+        }
+        await dismissOverlays(page);
+        await waitForPageImagesAndFonts(page);
+        await sleep(340);
 
         const subInfo = await page.evaluate(() => {
           const title = (document.title || '').replace(/\s+/g, ' ').trim();
@@ -1045,12 +1219,16 @@ async function captureProjectWithBrowser(
             const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
             if (t.length >= 10 && t.length <= 220) lSet.add(t);
           });
+          const activePath =
+            window.location.hash && window.location.hash.startsWith('#/')
+              ? `${window.location.pathname || '/'}${window.location.hash}`
+              : window.location.pathname || '/';
           return {
             title,
-            path: window.location.pathname || '/',
-            headings: Array.from(hSet).slice(0, 8),
-            paragraphs: Array.from(pSet).slice(0, 8),
-            listItems: Array.from(lSet).slice(0, 8),
+            path: activePath,
+            headings: Array.from(hSet).slice(0, 10),
+            paragraphs: Array.from(pSet).slice(0, 10),
+            listItems: Array.from(lSet).slice(0, 10),
           };
         });
 
@@ -1059,67 +1237,170 @@ async function captureProjectWithBrowser(
         extraListItems.push(...subInfo.listItems);
 
         const dirLabel = dir.label || subInfo.headings[0] || subInfo.path;
-        capturedRoutes.push(`${dirLabel} (${subInfo.path})`);
-        directoryCatalog.push({
-          path: subInfo.path,
+        const savedTop = await snapUniqueScreenshot({
+          alt: `Dentro de "${dirLabel}" (${subInfo.path}): ${subInfo.headings[0] || subInfo.title || domMeta.siteName}`,
+          context: [dirLabel, subInfo.headings[0], subInfo.paragraphs[0]].filter(Boolean).join(' · ').slice(0, 280),
+          routePath: subInfo.path,
+          sourceRouteUrl: page.url(),
           menuLabel: dirLabel,
-          title: subInfo.title || subInfo.headings[0] || dirLabel,
-          headings: subInfo.headings,
-          paragraphs: subInfo.paragraphs,
-          listItems: subInfo.listItems,
+          captureType: 'diretorio',
+          depth: 1,
         });
-
-        const buffer = await page.screenshot({
-          type: 'jpeg',
-          quality: 68,
-          animations: 'disabled',
-          timeout: 5500,
-        });
-        const hash = sha256Hex(buffer.toString('base64'));
-        if (!seenHashes.has(hash)) {
-          seenHashes.add(hash);
-          screenshots.push({
-            url: saveScreenshotBuffer(buffer),
-            alt: `Menu "${dirLabel}" (${subInfo.path}): ${subInfo.headings[0] || subInfo.title || domMeta.siteName}`,
-            context: [dirLabel, subInfo.headings[0], subInfo.paragraphs[0]].filter(Boolean).join(' · ').slice(0, 260),
-            routePath: `${dirLabel} · ${subInfo.path}`,
+        if (savedTop) {
+          deepPagesCaptured++;
+          capturedRoutes.push(`${dirLabel} (${subInfo.path})`);
+          directoryCatalog.push({
+            path: subInfo.path,
             menuLabel: dirLabel,
+            title: subInfo.title || subInfo.headings[0] || dirLabel,
+            depth: 1,
+            headings: subInfo.headings,
+            paragraphs: subInfo.paragraphs,
+            listItems: subInfo.listItems,
           });
         }
 
-        // If this directory page is tall and we still have plenty of time + slots, capture a mid-scroll view too
-        if (screenshots.length < maxTotalShots - 2 && Date.now() + 5000 < crawlDeadline) {
-          const subHeight = await page.evaluate(() => document.documentElement.scrollHeight || 0).catch(() => 0);
-          if (subHeight > 1500) {
-            await page.evaluate(() => window.scrollTo({ top: 760, behavior: 'instant' as ScrollBehavior })).catch(() => {});
-            await sleep(220);
-            const midBuf = await page.screenshot({
-              type: 'jpeg',
-              quality: 68,
-              animations: 'disabled',
-              timeout: 5000,
-            });
-            const midHash = sha256Hex(midBuf.toString('base64'));
-            if (!seenHashes.has(midHash)) {
-              seenHashes.add(midHash);
-              screenshots.push({
-                url: saveScreenshotBuffer(midBuf),
-                alt: `Detalhes de "${dirLabel}" (${subInfo.path})`,
-                context: [dirLabel, subInfo.headings[1] || subInfo.headings[0], subInfo.paragraphs[1] || subInfo.paragraphs[0]].filter(Boolean).join(' · ').slice(0, 260),
-                routePath: `${dirLabel} · ${subInfo.path}`,
-                menuLabel: `${dirLabel} (Detalhes)`,
+        // Collect Level-2 deep project / detail links found INSIDE this directory!
+        if (isDeep && Date.now() + 8000 < crawlDeadline) {
+          const innerLinks = await extractLinksFromPage(2);
+          for (const inner of innerLinks) {
+            if (visitedRouteKeys.has(inner.path)) continue;
+            if (level2Queue.some((q) => q.path === inner.path)) continue;
+            const sc = scoreInternalRoute(inner.path, inner.label, inner.fromCard);
+            const looksLikeChild =
+              inner.fromCard ||
+              inner.path.startsWith(`${subInfo.path.replace(/\/+$/, '')}/`) ||
+              /\/(project|projeto|case|produto|product|portfolio|template|demo|app|detalhe|detail|modulo|servico)\//i.test(
+                inner.path
+              );
+            if (sc >= 10 && looksLikeChild) {
+              level2Queue.push({
+                url: inner.url,
+                label: inner.label,
+                path: inner.path,
+                depth: 2,
+                score: sc + (inner.fromCard ? 10 : 0),
               });
             }
           }
         }
+
+        // Deep scroll inside tall Level-1 directory/dashboard page
+        if (screenshots.length < maxTotalShots - 1 && Date.now() + 6000 < crawlDeadline) {
+          const subGeom = await getScrollGeometry(page);
+          if (subGeom.scrollHeight > subGeom.viewportHeight + 500) {
+            const targetScroll = Math.round((subGeom.scrollHeight - subGeom.viewportHeight) * 0.5);
+            await scrollPlatformContainer(page, targetScroll, subGeom.useInnerScroll);
+            await sleep(280);
+            await waitForPageImagesAndFonts(page);
+            const midCtx = await extractVisibleSnapshotContext();
+            await snapUniqueScreenshot({
+              alt: `Seção interna de "${dirLabel}" (${subInfo.path}): ${midCtx.heading || subInfo.title}`,
+              context: [dirLabel, midCtx.heading, midCtx.snippet].filter(Boolean).join(' · ').slice(0, 280),
+              routePath: subInfo.path,
+              sourceRouteUrl: page.url(),
+              menuLabel: `${dirLabel} (Interior)`,
+              captureType: 'scroll',
+              depth: 1,
+            });
+          }
+        }
+
+        // Click up to 2 interactive tabs INSIDE this subpage (e.g. inside /recursos or /dashboard)
+        if (isDeep && screenshots.length < maxTotalShots - 1 && Date.now() + 5000 < crawlDeadline) {
+          await scrollPlatformContainer(page, 0, false);
+          await captureInteractiveTabsOnCurrentPage(subInfo.path, page.url(), 1, 1);
+        }
       } catch {
-        // Skip failing subpage directory
+        // Skip failing directory route
       }
     }
 
-    const dedupHeadings = Array.from(new Set(extraHeadings)).slice(0, 48);
-    const dedupParagraphs = Array.from(new Set(extraParagraphs)).slice(0, 48);
-    const dedupListItems = Array.from(new Set(extraListItems)).slice(0, 40);
+    // Phase D — Level-2 Deep Dive INSIDE Specific Projects, Cases, Products & Detail Pages!
+    if (isDeep && screenshots.length < maxTotalShots && Date.now() + 5000 < crawlDeadline) {
+      level2Queue.sort((a, b) => (b.score || 0) - (a.score || 0));
+      for (const item of level2Queue.slice(0, 5)) {
+        if (Date.now() > crawlDeadline || screenshots.length >= maxTotalShots) break;
+        if (visitedRouteKeys.has(item.path)) continue;
+        visitedRouteKeys.add(item.path);
+
+        try {
+          await validatePublicUrl(item.url);
+          if (item.path.startsWith('#/')) {
+            await page.evaluate((hashTarget) => {
+              window.location.hash = hashTarget;
+            }, item.path);
+            await sleep(550);
+          } else {
+            await page.goto(item.url, { waitUntil: 'domcontentloaded', timeout: 8500 });
+            await page.waitForLoadState('networkidle', { timeout: 1800 }).catch(() => {});
+          }
+          await dismissOverlays(page);
+          await waitForPageImagesAndFonts(page);
+          await sleep(320);
+
+          const projInfo = await page.evaluate(() => {
+            const title = (document.title || '').replace(/\s+/g, ' ').trim();
+            const hSet = new Set<string>();
+            document.querySelectorAll('h1, h2, h3').forEach((el) => {
+              const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+              if (t.length >= 4 && t.length <= 180) hSet.add(t);
+            });
+            const pSet = new Set<string>();
+            document.querySelectorAll('main p, article p, section p, p').forEach((el) => {
+              const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+              if (t.length >= 22 && t.length <= 450) pSet.add(t);
+            });
+            const lSet = new Set<string>();
+            document.querySelectorAll('main li, section li, ul li').forEach((el) => {
+              const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+              if (t.length >= 10 && t.length <= 220) lSet.add(t);
+            });
+            return {
+              title,
+              path: window.location.pathname || '/',
+              headings: Array.from(hSet).slice(0, 8),
+              paragraphs: Array.from(pSet).slice(0, 8),
+              listItems: Array.from(lSet).slice(0, 8),
+            };
+          });
+
+          extraHeadings.push(...projInfo.headings);
+          extraParagraphs.push(...projInfo.paragraphs);
+          extraListItems.push(...projInfo.listItems);
+
+          const projLabel = item.label || projInfo.headings[0] || projInfo.path;
+          const savedProj = await snapUniqueScreenshot({
+            alt: `Projeto interno "${projLabel}" (${projInfo.path}): ${projInfo.headings[0] || projInfo.title}`,
+            context: [projLabel, projInfo.headings[0], projInfo.paragraphs[0]].filter(Boolean).join(' · ').slice(0, 280),
+            routePath: projInfo.path,
+            sourceRouteUrl: page.url(),
+            menuLabel: projLabel,
+            captureType: 'projeto-interno',
+            depth: 2,
+          });
+          if (savedProj) {
+            deepPagesCaptured++;
+            capturedRoutes.push(`Projeto: ${projLabel} (${projInfo.path})`);
+            directoryCatalog.push({
+              path: projInfo.path,
+              menuLabel: `Projeto: ${projLabel}`,
+              title: projInfo.title || projInfo.headings[0] || projLabel,
+              depth: 2,
+              headings: projInfo.headings,
+              paragraphs: projInfo.paragraphs,
+              listItems: projInfo.listItems,
+            });
+          }
+        } catch {
+          // Skip failing project detail route
+        }
+      }
+    }
+
+    const dedupHeadings = Array.from(new Set(extraHeadings)).slice(0, 60);
+    const dedupParagraphs = Array.from(new Set(extraParagraphs)).slice(0, 60);
+    const dedupListItems = Array.from(new Set(extraListItems)).slice(0, 50);
 
     const rawTextLength =
       domMeta.title.length +
@@ -1138,8 +1419,9 @@ async function captureProjectWithBrowser(
       paragraphs: dedupParagraphs,
       listItems: dedupListItems,
       directoryCatalog,
-      discoveredDirectories: domMeta.navDirectories,
+      discoveredDirectories: rankedLevel1.slice(0, 12),
       capturedRoutes: Array.from(new Set(capturedRoutes)),
+      deepPagesCaptured,
       rawTextLength,
     };
   } catch (err) {
@@ -1158,6 +1440,7 @@ async function captureProjectWithBrowser(
       directoryCatalog: [],
       discoveredDirectories: [],
       capturedRoutes: [],
+      deepPagesCaptured: 0,
       rawTextLength: 0,
       captureError: msg.slice(0, 220),
     };
@@ -1660,13 +1943,19 @@ async function startServer() {
       }
     }
 
+    const captureDepth: 'completa' | 'profunda' =
+      req.body?.captureDepth === 'completa' ? 'completa' : 'profunda';
+
     let usedModel = arch.primaryModel;
 
     try {
-      const targetBrowserShots = Math.min(12, Math.max(8, arch.slideCount || 10));
+      const targetBrowserShots =
+        captureDepth === 'profunda'
+          ? Math.min(16, Math.max(12, arch.slideCount || 14))
+          : Math.min(12, Math.max(8, arch.slideCount || 10));
       const [scrapedHtml, browserCapture] = await Promise.all([
         scrapeWebsite(validUrl),
-        captureProjectWithBrowser(validUrl, targetBrowserShots),
+        captureProjectWithBrowser(validUrl, targetBrowserShots, captureDepth),
       ]);
 
       const finalUrl = browserCapture?.finalUrl || scrapedHtml?.finalUrl || validUrl.toString();
@@ -1822,28 +2111,29 @@ async function startServer() {
       }
 
       const imageCatalog = combinedRawImages
-        .slice(0, 18)
+        .slice(0, 20)
         .map(
           (img, idx) =>
-            `[${idx}] ${img.routePath ? `Rota/Aba: ${img.routePath} | ` : ''}${img.menuLabel ? `Menu: ${img.menuLabel} | ` : ''}Origem: ${img.url.startsWith('data:') || img.url.startsWith('/api/screenshot/') ? 'Captura real da tela' : 'Imagem da página'} | Descrição: ${img.alt} | Contexto: ${img.context}`
+            `[${idx}] ${img.depth === 2 ? 'NÍVEL 2 (PROJETO INTERNO) | ' : img.depth === 1 ? 'NÍVEL 1 (DIRETÓRIO) | ' : ''}${img.routePath ? `Rota/Aba: ${img.routePath} | ` : ''}${img.menuLabel ? `Menu: ${img.menuLabel} | ` : ''}Origem: ${img.url.startsWith('data:') || img.url.startsWith('/api/screenshot/') ? 'Captura real da tela' : 'Imagem da página'} | Descrição: ${img.alt} | Contexto: ${img.context}`
         )
         .join('\n');
 
       const directorySectionText = directoryCatalog
-        .slice(0, 8)
+        .slice(0, 12)
         .map((dir) => {
-          const h = dir.headings.slice(0, 4).join(' | ').slice(0, 260);
-          const p = dir.paragraphs.slice(0, 3).join(' ').slice(0, 420);
-          const l = dir.listItems.slice(0, 4).join('; ').slice(0, 260);
-          return `Diretório/Aba "${dir.menuLabel}" (${dir.path}) — Título: ${dir.title}\n  Tópicos: ${h || '-'}\n  Conteúdo: ${p || '-'}\n  Itens: ${l || '-'}`;
+          const h = dir.headings.slice(0, 4).join(' | ').slice(0, 240);
+          const p = dir.paragraphs.slice(0, 3).join(' ').slice(0, 360);
+          const l = dir.listItems.slice(0, 4).join('; ').slice(0, 220);
+          const depthTag = dir.depth === 2 ? ' [PROJETO INTERNO]' : dir.depth === 1 ? ' [DIRETÓRIO]' : '';
+          return `Diretório/Aba "${dir.menuLabel}"${depthTag} (${dir.path}) — Título: ${dir.title}\n  Tópicos: ${h || '-'}\n  Conteúdo: ${p || '-'}\n  Itens: ${l || '-'}`;
         })
         .join('\n\n');
 
       const contentSections = [
-        directorySectionText ? `Páginas, abas e diretórios explorados do projeto:\n${directorySectionText}` : '',
-        mergedHeadings.length > 0 ? `Principais títulos encontrados:\n- ${mergedHeadings.slice(0, 16).join('\n- ')}` : '',
-        mergedParagraphs.length > 0 ? `Trechos detalhados do projeto:\n- ${mergedParagraphs.slice(0, 12).map((t) => t.slice(0, 260)).join('\n- ')}` : '',
-        mergedListItems.length > 0 ? `Recursos e itens listados:\n- ${mergedListItems.slice(0, 14).join('\n- ')}` : '',
+        directorySectionText ? `Páginas, abas, diretórios e projetos internos explorados:\n${directorySectionText}` : '',
+        mergedHeadings.length > 0 ? `Principais títulos encontrados:\n- ${mergedHeadings.slice(0, 18).join('\n- ')}` : '',
+        mergedParagraphs.length > 0 ? `Trechos detalhados do projeto:\n- ${mergedParagraphs.slice(0, 14).map((t) => t.slice(0, 240)).join('\n- ')}` : '',
+        mergedListItems.length > 0 ? `Recursos e itens listados:\n- ${mergedListItems.slice(0, 16).join('\n- ')}` : '',
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -1861,8 +2151,12 @@ async function startServer() {
       const themeColorDetected = browserCapture?.themeColor || scrapedHtml?.themeColor || '#2563EB';
 
       const capturedCount = browserCapture?.screenshots.length || 0;
-      const maxAiChapters = Math.max(6, Math.min(12, Math.max(arch.slideCount || 10, Math.min(12, Math.max(8, capturedCount + 2)))));
-      const aiSlideTarget = Math.min(maxAiChapters, Math.max(6, 16 - customTexts.length));
+      const desiredAiCap = captureDepth === 'profunda' ? 16 : 12;
+      const maxAiChapters = Math.max(
+        6,
+        Math.min(desiredAiCap, Math.max(arch.slideCount || 10, capturedCount + 2))
+      );
+      const aiSlideTarget = Math.min(maxAiChapters, Math.max(6, 18 - customTexts.length));
 
       const template = arch.promptTemplate || DEFAULT_PROMPT_TEMPLATE;
       const prompt = template
@@ -1919,7 +2213,7 @@ async function startServer() {
       }>(rawJson);
 
       const proxiedImages = combinedRawImages
-        .slice(0, 18)
+        .slice(0, 20)
         .map((img) => toProxiedImageUrl(img.url))
         .filter((u): u is string => Boolean(u));
 
@@ -1937,6 +2231,9 @@ async function startServer() {
         layout: string;
         kicker: string;
         routePath?: string;
+        sourceRouteUrl?: string;
+        captureType?: 'home' | 'scroll' | 'aba' | 'diretorio' | 'projeto-interno' | 'custom';
+        depth?: number;
         customLink?: string;
         title: string;
         subtitle: string;
@@ -1977,8 +2274,11 @@ async function startServer() {
         return {
           layout,
           kicker: slide.kicker || (layout === 'cover' ? 'Capa do eBook' : layout === 'toc' ? 'Sumário Executivo' : `Capítulo ${idx + 1}`),
-          routePath: slide.routePath || sourceImgMeta?.routePath || (layout === 'cover' ? '/' : undefined),
-          customLink: layout === 'cta' || layout === 'cover' ? finalUrl : undefined,
+          routePath: sourceImgMeta?.routePath || slide.routePath || (layout === 'cover' ? '/' : undefined),
+          sourceRouteUrl: sourceImgMeta?.sourceRouteUrl || finalUrl,
+          captureType: sourceImgMeta?.captureType || (layout === 'cover' ? 'home' : 'diretorio'),
+          depth: sourceImgMeta?.depth ?? (layout === 'cover' ? 0 : 1),
+          customLink: layout === 'cta' || layout === 'cover' ? finalUrl : sourceImgMeta?.sourceRouteUrl,
           title: slide.title,
           subtitle: idx === 0 && rawEbookAuthor ? `${slide.subtitle} · ${rawEbookAuthor}` : slide.subtitle,
           body: slide.body,
@@ -2003,6 +2303,9 @@ async function startServer() {
           layout: 'custom',
           kicker: 'Apresentação Personalizada',
           routePath: ct.link ? ct.link.replace(/^https?:\/\//i, '').slice(0, 48) : 'Texto do Autor',
+          sourceRouteUrl: ct.link || finalUrl,
+          captureType: 'custom' as const,
+          depth: 0,
           customLink: ct.link || finalUrl,
           title: ct.title,
           subtitle: rawEbookAuthor || `Material complementar integrado ao eBook de ${parsedAlbum.siteName || siteNameDetected}`,
@@ -2029,7 +2332,7 @@ async function startServer() {
             ]
           : [...mappedAiSlides, ...customSlides];
 
-      const finalSlides = combinedSlidesBeforeNumbering.slice(0, 16).map((s, idx) => ({
+      const finalSlides = combinedSlidesBeforeNumbering.slice(0, 18).map((s, idx) => ({
         ...s,
         id: `slide-${idx + 1}`,
         pageNumber: idx + 1,
@@ -2040,7 +2343,7 @@ async function startServer() {
       if (tocSlide) {
         (tocSlide as Record<string, unknown>).tocEntries = finalSlides
           .filter((s) => s.pageNumber !== tocSlide.pageNumber)
-          .slice(0, 14)
+          .slice(0, 16)
           .map((s) => ({
             pageNumber: s.pageNumber,
             label: s.title,
@@ -2053,7 +2356,7 @@ async function startServer() {
           ...(browserCapture?.capturedRoutes || []),
           ...directoryCatalog.map((d) => `${d.menuLabel} (${d.path})`),
         ])
-      ).slice(0, 14);
+      ).slice(0, 18);
 
       const logEntry = recordServerLog({
         endpoint: meta.endpoint,
@@ -2081,6 +2384,9 @@ async function startServer() {
         accentColor,
         ...(rawEbookAuthor ? { ebookAuthor: rawEbookAuthor } : {}),
         capturedRoutes,
+        screenshotsCaptured: browserCapture?.screenshots.length || 0,
+        deepPagesCaptured: browserCapture?.deepPagesCaptured || 0,
+        captureDepth,
         customTextsCount: customTexts.length,
         coverImage: coverProxied,
         faviconUrl: faviconProxied,
@@ -2093,7 +2399,9 @@ async function startServer() {
           endpoint: meta.endpoint,
           logId: logEntry.id,
           screenshotsCaptured: browserCapture?.screenshots.length || 0,
+          deepPagesCaptured: browserCapture?.deepPagesCaptured || 0,
           directoriesExplored: directoryCatalog.length,
+          captureDepth,
         },
       });
     } catch (err) {

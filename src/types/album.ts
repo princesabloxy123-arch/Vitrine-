@@ -35,6 +35,16 @@ export interface CustomPresentationText {
   link?: string;
 }
 
+export type CaptureType =
+  | 'home'
+  | 'scroll'
+  | 'aba'
+  | 'diretorio'
+  | 'projeto-interno'
+  | 'custom';
+
+export type CaptureDepth = 'completa' | 'profunda';
+
 export interface AlbumSlide {
   id: string;
   pageNumber: number;
@@ -45,6 +55,9 @@ export interface AlbumSlide {
   body: string;
   bullets: string[];
   routePath?: string;
+  sourceRouteUrl?: string;
+  captureType?: CaptureType;
+  depth?: number;
   customLink?: string;
   tocEntries?: SlideTocEntry[];
   highlights?: SlideHighlightItem[];
@@ -63,6 +76,9 @@ export interface PresentationAlbum {
   accentColor: string;
   ebookAuthor?: string;
   capturedRoutes?: string[];
+  screenshotsCaptured?: number;
+  deepPagesCaptured?: number;
+  captureDepth?: CaptureDepth;
   customTextsCount?: number;
   coverImage?: string;
   faviconUrl?: string;
@@ -75,5 +91,6 @@ export interface GenerateAlbumRequest {
   url: string;
   style: AlbumStyle;
   ebookAuthor?: string;
+  captureDepth?: CaptureDepth;
   customTexts?: CustomPresentationText[];
 }

@@ -61,38 +61,119 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function drawCoverImage(
+function getCanvasCaptureLabel(captureType?: AlbumSlide['captureType']): string {
+  switch (captureType) {
+    case 'projeto-interno':
+      return 'Projeto Interno';
+    case 'aba':
+      return 'Aba Interativa';
+    case 'diretorio':
+      return 'Menu / Diretório';
+    case 'scroll':
+      return 'Seção Interna';
+    case 'home':
+      return 'Tela Principal';
+    case 'custom':
+      return 'Capítulo Próprio';
+    default:
+      return 'Captura Real';
+  }
+}
+
+/**
+ * Draws a crisp studio browser window around a real screenshot, preserving the
+ * full 16:9 width without cropping off sidebars, navigation menus, or panels.
+ */
+function drawFramedScreenshot(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  radius: number
-) {
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number,
+  addressLabel: string,
+  isDark: boolean
+): { bottomY: number } {
+  const barH = 44;
+  const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const contentMaxH = Math.max(120, boxH - barH);
+
+  let frameW = boxW;
+  let contentH = frameW / Math.max(0.5, imgRatio);
+  if (contentH > contentMaxH) {
+    contentH = contentMaxH;
+    frameW = contentH * imgRatio;
+  }
+  const frameH = barH + contentH;
+  const fx = boxX + (boxW - frameW) / 2;
+  const fy = boxY + (boxH - frameH) / 2;
+  const radius = 18;
+
   ctx.save();
-  drawRoundedRect(ctx, x, y, w, h, radius);
+  ctx.shadowColor = isDark ? 'rgba(0,0,0,0.48)' : 'rgba(20,20,19,0.12)';
+  ctx.shadowBlur = 34;
+  ctx.shadowOffsetY = 14;
+  ctx.fillStyle = isDark ? '#1B1B19' : '#FFFFFF';
+  drawRoundedRect(ctx, fx, fy, frameW, frameH, radius);
+  ctx.fill();
+  ctx.restore();
+
+  // Outer clip & border
+  ctx.save();
+  drawRoundedRect(ctx, fx, fy, frameW, frameH, radius);
   ctx.clip();
 
-  const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
-  const boxRatio = w / Math.max(1, h);
-  let drawW = w;
-  let drawH = h;
-  let drawX = x;
-  let drawY = y;
+  // Top browser chrome bar
+  ctx.fillStyle = isDark ? '#232320' : '#FAF9F6';
+  ctx.fillRect(fx, fy, frameW, barH);
 
-  if (imgRatio > boxRatio) {
-    drawH = h;
-    drawW = h * imgRatio;
-    drawX = x - (drawW - w) / 2;
-  } else {
-    drawW = w;
-    drawH = w / imgRatio;
-    drawY = y - (drawH - h) * 0.08;
-  }
+  ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.08)' : '#E4E4E7';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy + barH);
+  ctx.lineTo(fx + frameW, fy + barH);
+  ctx.stroke();
 
-  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  // Quiet monochrome chrome dots
+  const dotY = fy + barH / 2;
+  const dotColors = isDark
+    ? ['rgba(255,255,255,0.28)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0.14)']
+    : ['#D4D4D8', '#E4E4E7', '#E4E4E7'];
+  dotColors.forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(fx + 24 + i * 16, dotY, 5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Route address text
+  ctx.fillStyle = isDark ? 'rgba(255,255,255,0.68)' : '#52525B';
+  ctx.font = '500 17px "JetBrains Mono", monospace';
+  const maxAddrW = Math.max(80, frameW - 120);
+  const addrClipped = addressLabel.length > 52 ? `${addressLabel.slice(0, 50)}…` : addressLabel;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(fx + 82, fy, maxAddrW, barH);
+  ctx.clip();
+  ctx.fillText(addrClipped, fx + 82, dotY + 6);
   ctx.restore();
+
+  // Screenshot image area (exact uncropped fit)
+  ctx.fillStyle = isDark ? '#121210' : '#F4F4F1';
+  ctx.fillRect(fx, fy + barH, frameW, contentH);
+  ctx.drawImage(img, fx, fy + barH, frameW, contentH);
+
+  ctx.restore();
+
+  // Crisp hairline frame outline
+  ctx.save();
+  ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.16)' : '#E4E4E7';
+  ctx.lineWidth = 2;
+  drawRoundedRect(ctx, fx, fy, frameW, frameH, radius);
+  ctx.stroke();
+  ctx.restore();
+
+  return { bottomY: fy + frameH };
 }
 
 function wrapTextLines(
@@ -256,8 +337,13 @@ export async function renderSlideToCanvas(
     const imgW = isCta ? 730 : SLIDE_W - padX - 1040;
     const imgH = 735;
 
+    const frameAddr = slide.routePath
+      ? `${album.domain}${slide.routePath.startsWith('/') ? slide.routePath : ` · ${slide.routePath}`}`
+      : album.domain;
+    const captureTag = getCanvasCaptureLabel(slide.captureType);
+
     if (loadedImg) {
-      drawCoverImage(ctx, loadedImg, imgX, imgY, imgW, imgH, 24);
+      drawFramedScreenshot(ctx, loadedImg, imgX, imgY, imgW, imgH, frameAddr, true);
     } else {
       drawAbstractVisualPlaceholder(ctx, imgX, imgY, imgW, imgH, accent, slide.imageCaption || album.domain);
     }
@@ -265,8 +351,8 @@ export async function renderSlideToCanvas(
     if (slide.imageCaption) {
       ctx.fillStyle = 'rgba(255,255,255,0.65)';
       ctx.font = '400 20px "Plus Jakarta Sans", sans-serif';
-      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 2);
-      drawLines(ctx, cap, imgX, imgY + imgH + 36, 28);
+      const cap = wrapTextLines(ctx, `${captureTag} · ${slide.imageCaption}`, imgW, 2);
+      drawLines(ctx, cap, imgX, imgY + imgH + 34, 28);
     }
 
     ctx.fillStyle = accent;
@@ -338,7 +424,7 @@ export async function renderSlideToCanvas(
     const thumbY = 500;
     const thumbH = 400;
     if (loadedImg) {
-      drawCoverImage(ctx, loadedImg, padX, thumbY, leftW, thumbH, 20);
+      drawFramedScreenshot(ctx, loadedImg, padX, thumbY, leftW, thumbH, album.domain, false);
     } else {
       drawAbstractVisualPlaceholder(ctx, padX, thumbY, leftW, thumbH, accent, album.domain);
     }
@@ -415,8 +501,13 @@ export async function renderSlideToCanvas(
     const imgY = 165;
     const imgH = 740;
 
+    const dirAddr = slide.routePath
+      ? `${album.domain}${slide.routePath.startsWith('/') ? slide.routePath : ` · ${slide.routePath}`}`
+      : album.domain;
+    const dirCaptureTag = getCanvasCaptureLabel(slide.captureType);
+
     if (loadedImg) {
-      drawCoverImage(ctx, loadedImg, imgX, imgY, imgW, imgH, 22);
+      drawFramedScreenshot(ctx, loadedImg, imgX, imgY, imgW, imgH, dirAddr, false);
     } else {
       drawAbstractVisualPlaceholder(ctx, imgX, imgY, imgW, imgH, accent, slide.imageCaption || album.siteName);
     }
@@ -424,8 +515,8 @@ export async function renderSlideToCanvas(
     if (slide.imageCaption) {
       ctx.fillStyle = '#52525B';
       ctx.font = '400 20px "Plus Jakarta Sans", sans-serif';
-      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 2);
-      drawLines(ctx, cap, imgX, imgY + imgH + 36, 28);
+      const cap = wrapTextLines(ctx, `${dirCaptureTag} · ${slide.imageCaption}`, imgW, 2);
+      drawLines(ctx, cap, imgX, imgY + imgH + 34, 28);
     }
 
     ctx.fillStyle = accent;
@@ -486,8 +577,13 @@ export async function renderSlideToCanvas(
     const rightX = 870;
     const rightW = SLIDE_W - padX - rightX;
 
+    const hiAddr = slide.routePath
+      ? `${album.domain}${slide.routePath.startsWith('/') ? slide.routePath : ` · ${slide.routePath}`}`
+      : album.domain;
+    const hiTag = getCanvasCaptureLabel(slide.captureType);
+
     if (loadedImg) {
-      drawCoverImage(ctx, loadedImg, imgX, imgY, imgW, imgH, 22);
+      drawFramedScreenshot(ctx, loadedImg, imgX, imgY, imgW, imgH, hiAddr, false);
     } else {
       drawAbstractVisualPlaceholder(ctx, imgX, imgY, imgW, imgH, accent, slide.imageCaption || album.siteName);
     }
@@ -495,8 +591,8 @@ export async function renderSlideToCanvas(
     if (slide.imageCaption) {
       ctx.fillStyle = '#52525B';
       ctx.font = '400 20px "Plus Jakarta Sans", sans-serif';
-      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 2);
-      drawLines(ctx, cap, imgX, imgY + imgH + 36, 28);
+      const cap = wrapTextLines(ctx, `${hiTag} · ${slide.imageCaption}`, imgW, 2);
+      drawLines(ctx, cap, imgX, imgY + imgH + 34, 28);
     }
 
     ctx.fillStyle = accent;
@@ -557,8 +653,13 @@ export async function renderSlideToCanvas(
     const imgW = SLIDE_W - padX - imgX;
     const imgH = 735;
 
+    const metAddr = slide.routePath
+      ? `${album.domain}${slide.routePath.startsWith('/') ? slide.routePath : ` · ${slide.routePath}`}`
+      : album.domain;
+    const metTag = getCanvasCaptureLabel(slide.captureType);
+
     if (loadedImg) {
-      drawCoverImage(ctx, loadedImg, imgX, imgY, imgW, imgH, 22);
+      drawFramedScreenshot(ctx, loadedImg, imgX, imgY, imgW, imgH, metAddr, false);
     } else {
       drawAbstractVisualPlaceholder(ctx, imgX, imgY, imgW, imgH, accent, slide.imageCaption || album.siteName);
     }
@@ -566,8 +667,8 @@ export async function renderSlideToCanvas(
     if (slide.imageCaption) {
       ctx.fillStyle = '#52525B';
       ctx.font = '400 20px "Plus Jakarta Sans", sans-serif';
-      const cap = wrapTextLines(ctx, slide.imageCaption, imgW, 2);
-      drawLines(ctx, cap, imgX, imgY + imgH + 36, 28);
+      const cap = wrapTextLines(ctx, `${metTag} · ${slide.imageCaption}`, imgW, 2);
+      drawLines(ctx, cap, imgX, imgY + imgH + 34, 28);
     }
 
     ctx.fillStyle = accent;

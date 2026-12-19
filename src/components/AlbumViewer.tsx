@@ -191,14 +191,32 @@ export default function AlbumViewer({
               <span className="capitalize">{album.style}</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">{album.slides.length} páginas</span>
-              {album.capturedRoutes && album.capturedRoutes.length > 0 && (
+              {typeof album.screenshotsCaptured === 'number' && album.screenshotsCaptured > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
-                    {album.capturedRoutes.length} menus/rotas capturadas
+                    {album.screenshotsCaptured} capturas reais
                   </span>
                 </>
               )}
+              {typeof album.deepPagesCaptured === 'number' && album.deepPagesCaptured > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    {album.deepPagesCaptured} telas internas
+                  </span>
+                </>
+              )}
+              {album.capturedRoutes &&
+                album.capturedRoutes.length > 0 &&
+                !album.deepPagesCaptured && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      {album.capturedRoutes.length} menus/rotas capturadas
+                    </span>
+                  </>
+                )}
               <span aria-hidden="true">·</span>
               <a
                 href={album.sourceUrl}

@@ -32,6 +32,7 @@ import { auth, db } from './firebase';
 import type {
   AlbumSlide,
   AlbumStyle,
+  CaptureDepth,
   CustomPresentationText,
   PresentationAlbum,
 } from './types/album';
@@ -103,6 +104,7 @@ function sanitizeAlbumForFirestore(album: PresentationAlbum, ownerId: string) {
 export default function App() {
   const [urlInput, setUrlInput] = useState('');
   const [selectedStyle, setSelectedStyle] = useState<AlbumStyle>('editorial');
+  const [captureDepth, setCaptureDepth] = useState<CaptureDepth>('profunda');
   const [activeGeneratorTab, setActiveGeneratorTab] = useState<GeneratorTab>('link');
   const [ebookAuthor, setEbookAuthor] = useState<string>(() => {
     try {
@@ -299,6 +301,7 @@ export default function App() {
         body: JSON.stringify({
           url: trimmed,
           style,
+          captureDepth,
           ebookAuthor: ebookAuthor.trim() || undefined,
           customTexts: filledCustomTexts,
         }),
@@ -661,7 +664,11 @@ export default function App() {
                             {isGenerating ? (
                               <>
                                 <Loader2 className="w-4 h-4 animate-spin" />
-                                <span>Capturando diretórios e abas...</span>
+                                <span>
+                                  {captureDepth === 'profunda'
+                                    ? 'Entrando nos projetos e capturando telas...'
+                                    : 'Capturando telas da plataforma...'}
+                                </span>
                               </>
                             ) : (
                               <>
@@ -671,6 +678,45 @@ export default function App() {
                             )}
                           </button>
                         </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-medium text-[#52525B]">
+                            Captura dentro da plataforma
+                          </span>
+                          <div
+                            role="group"
+                            aria-label="Profundidade de captura da plataforma"
+                            className="inline-flex items-center gap-1 p-0.5 bg-[#F1F1EE] rounded-lg"
+                          >
+                            {(
+                              [
+                                { id: 'completa', label: 'Completa' },
+                                { id: 'profunda', label: 'Super Profunda' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={isGenerating}
+                                onClick={() => setCaptureDepth(opt.id)}
+                                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  captureDepth === opt.id
+                                    ? 'bg-white text-[#141413] shadow-sm'
+                                    : 'text-[#52525B] hover:text-[#141413]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <span className="text-[11px] text-[#71717A] tabular-nums">
+                          {captureDepth === 'profunda'
+                            ? 'Até 16 capturas · entra em menus, abas e projetos internos'
+                            : 'Até 12 capturas · tela inicial, abas e menus'}
+                        </span>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[#71717A]">

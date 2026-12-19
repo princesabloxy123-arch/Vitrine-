@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, FolderOpen, Globe } from 'lucide-react';
+import { ExternalLink, FolderOpen, Globe, Maximize2, X } from 'lucide-react';
 import type { AlbumSlide, PresentationAlbum } from '../types/album';
 
 interface SlideCanvasPreviewProps {
@@ -10,11 +10,33 @@ interface SlideCanvasPreviewProps {
   onUpdateSlide: (patch: Partial<AlbumSlide>) => void;
 }
 
+function getCaptureLabel(captureType?: AlbumSlide['captureType']): string {
+  switch (captureType) {
+    case 'projeto-interno':
+      return 'Projeto Interno';
+    case 'aba':
+      return 'Aba Interativa';
+    case 'diretorio':
+      return 'Menu / Diretório';
+    case 'scroll':
+      return 'Seção Interna';
+    case 'home':
+      return 'Tela Principal';
+    case 'custom':
+      return 'Capítulo Próprio';
+    default:
+      return 'Captura Real';
+  }
+}
+
 function SlideImageBox({
   imageUrl,
   caption,
   accentColor,
   domain,
+  routePath,
+  sourceRouteUrl,
+  captureType,
   isDark,
   isEditing,
   onUpdateCaption,
@@ -23,18 +45,36 @@ function SlideImageBox({
   caption?: string;
   accentColor: string;
   domain: string;
+  routePath?: string;
+  sourceRouteUrl?: string;
+  captureType?: AlbumSlide['captureType'];
   isDark: boolean;
   isEditing?: boolean;
   onUpdateCaption?: (val: string) => void;
 }) {
   const [failed, setFailed] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
   }, [imageUrl]);
 
+  useEffect(() => {
+    if (!zoomed) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomed(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomed]);
+
+  const addressText = routePath
+    ? `${domain}${routePath.startsWith('/') ? routePath : ` · ${routePath}`}`
+    : domain;
+  const captureLabel = getCaptureLabel(captureType);
+
   return (
-    <div className="w-full h-full flex flex-col min-h-0">
+    <div className="w-full h-full flex flex-col justify-center min-h-0">
       {!imageUrl || failed ? (
         <div
           className={`relative flex-1 min-h-0 rounded-xl overflow-hidden flex flex-col justify-between p-5 border ${
@@ -49,26 +89,82 @@ function SlideImageBox({
           />
           <div className="flex items-center gap-2 text-xs font-mono">
             <Globe className="w-4 h-4 shrink-0" />
-            <span className="truncate">{domain}</span>
+            <span className="truncate">{addressText}</span>
           </div>
           <div className="space-y-1 relative z-10">
-            <p className="text-xs opacity-70">Captura do projeto</p>
+            <p className="text-xs opacity-70">{captureLabel}</p>
             <p className="text-sm font-medium line-clamp-2">{caption || domain}</p>
           </div>
         </div>
       ) : (
         <div
-          className={`relative flex-1 min-h-0 rounded-xl overflow-hidden border ${
-            isDark ? 'border-white/10 bg-[#1E1E1C]' : 'border-[#E4E4E7] bg-[#F1F1EE]'
+          className={`flex flex-col w-full max-h-full rounded-xl overflow-hidden border ${
+            isDark
+              ? 'border-white/15 bg-[#1B1B19] shadow-[0_18px_40px_rgba(0,0,0,0.45)]'
+              : 'border-[#E4E4E7] bg-white shadow-[0_14px_34px_rgba(20,20,19,0.08)]'
           }`}
         >
-          <img
-            src={imageUrl}
-            alt={caption || domain}
-            referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
-            className="w-full h-full object-cover object-top"
-          />
+          {/* Minimal Studio Browser Frame Bar */}
+          <div
+            className={`flex items-center justify-between gap-2 px-3 py-1.5 border-b text-[10px] font-mono shrink-0 ${
+              isDark
+                ? 'border-white/10 bg-[#232320] text-white/65'
+                : 'border-[#F1F1EE] bg-[#FAF9F6] text-[#52525B]'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
+              <span className={`w-2 h-2 rounded-full ${isDark ? 'bg-white/25' : 'bg-[#D4D4D8]'}`} />
+              <span className={`w-2 h-2 rounded-full ${isDark ? 'bg-white/20' : 'bg-[#E4E4E7]'}`} />
+              <span className={`w-2 h-2 rounded-full ${isDark ? 'bg-white/15' : 'bg-[#E4E4E7]'}`} />
+            </div>
+
+            {sourceRouteUrl ? (
+              <a
+                href={sourceRouteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className={`truncate max-w-[75%] hover:underline ${
+                  isDark ? 'text-white/75' : 'text-[#3F3F46]'
+                }`}
+                title={sourceRouteUrl}
+              >
+                {addressText}
+              </a>
+            ) : (
+              <span className="truncate max-w-[75%]">{addressText}</span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setZoomed(true)}
+              aria-label="Ampliar foto da plataforma"
+              className={`inline-flex items-center justify-center p-0.5 rounded transition-colors cursor-pointer shrink-0 ${
+                isDark ? 'hover:bg-white/10 text-white/75' : 'hover:bg-[#E4E4E7] text-[#3F3F46]'
+              }`}
+              title="Ampliar foto em tela cheia"
+            >
+              <Maximize2 className="w-3 h-3" />
+            </button>
+          </div>
+
+          {/* Crisp Uncropped 16:9 Platform Screenshot */}
+          <button
+            type="button"
+            onClick={() => setZoomed(true)}
+            className={`relative w-full aspect-video min-h-0 overflow-hidden cursor-zoom-in block ${
+              isDark ? 'bg-[#121210]' : 'bg-[#F4F4F1]'
+            }`}
+            title="Clique para ver a foto em alta definição"
+          >
+            <img
+              src={imageUrl}
+              alt={caption || addressText}
+              referrerPolicy="no-referrer"
+              onError={() => setFailed(true)}
+              className="w-full h-full object-contain object-top"
+            />
+          </button>
         </div>
       )}
 
@@ -87,13 +183,72 @@ function SlideImageBox({
       ) : (
         caption && (
           <p
-            className={`mt-2 text-xs leading-snug line-clamp-2 ${
+            className={`mt-2 text-[11px] leading-snug line-clamp-2 ${
               isDark ? 'text-white/65' : 'text-[#52525B]'
             }`}
           >
+            <span className="font-mono opacity-80">{captureLabel} · </span>
             {caption}
           </p>
         )
+      )}
+
+      {/* HD Screenshot Lightbox */}
+      {zoomed && imageUrl && !failed && (
+        <div
+          className="fixed inset-0 z-[70] bg-[#141413]/92 flex flex-col items-center justify-center p-4 sm:p-8"
+          onClick={() => setZoomed(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={caption || addressText}
+        >
+          <div
+            className="w-full max-w-6xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-4 text-white text-xs">
+              <div className="flex items-center gap-2 min-w-0 font-mono">
+                <span className="opacity-70">{captureLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{addressText}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {sourceRouteUrl && (
+                  <a
+                    href={sourceRouteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
+                  >
+                    <span>Abrir rota</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setZoomed(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-[#141413] font-medium hover:bg-[#F1F1EE] transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Fechar</span>
+                </button>
+              </div>
+            </div>
+            <div className="rounded-xl overflow-hidden border border-white/15 bg-[#121210]">
+              <img
+                src={imageUrl}
+                alt={caption || addressText}
+                referrerPolicy="no-referrer"
+                className="w-full max-h-[78vh] object-contain mx-auto"
+              />
+            </div>
+            {caption && (
+              <p className="text-sm text-white/80 text-center max-w-3xl mx-auto">
+                {caption}
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -245,6 +400,9 @@ export default function SlideCanvasPreview({
                   caption={slide.imageCaption}
                   accentColor={accent}
                   domain={album.domain}
+                  routePath={slide.routePath}
+                  sourceRouteUrl={slide.sourceRouteUrl || slide.customLink || album.sourceUrl}
+                  captureType={slide.captureType}
                   isDark={true}
                   isEditing={isEditing}
                   onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
@@ -287,6 +445,9 @@ export default function SlideCanvasPreview({
                     caption={slide.imageCaption}
                     accentColor={accent}
                     domain={album.domain}
+                    routePath={slide.routePath}
+                    sourceRouteUrl={slide.sourceRouteUrl || album.sourceUrl}
+                    captureType={slide.captureType}
                     isDark={false}
                     isEditing={isEditing}
                     onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
@@ -461,6 +622,9 @@ export default function SlideCanvasPreview({
                   caption={slide.imageCaption}
                   accentColor={accent}
                   domain={album.domain}
+                  routePath={slide.routePath}
+                  sourceRouteUrl={slide.sourceRouteUrl || slide.customLink || album.sourceUrl}
+                  captureType={slide.captureType}
                   isDark={false}
                   isEditing={isEditing}
                   onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
@@ -477,6 +641,9 @@ export default function SlideCanvasPreview({
                   caption={slide.imageCaption}
                   accentColor={accent}
                   domain={album.domain}
+                  routePath={slide.routePath}
+                  sourceRouteUrl={slide.sourceRouteUrl || album.sourceUrl}
+                  captureType={slide.captureType}
                   isDark={false}
                   isEditing={isEditing}
                   onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
@@ -625,6 +792,9 @@ export default function SlideCanvasPreview({
                   caption={slide.imageCaption}
                   accentColor={accent}
                   domain={album.domain}
+                  routePath={slide.routePath}
+                  sourceRouteUrl={slide.sourceRouteUrl || album.sourceUrl}
+                  captureType={slide.captureType}
                   isDark={false}
                   isEditing={isEditing}
                   onUpdateCaption={(val) => onUpdateSlide({ imageCaption: val })}
